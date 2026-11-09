@@ -4221,8 +4221,8 @@ var require_util2 = __commonJS({
         request.headersList.append("origin", serializedOrigin, true);
       }
     }
-    function coarsenTime(timestamp, crossOriginIsolatedCapability) {
-      return timestamp;
+    function coarsenTime(timestamp2, crossOriginIsolatedCapability) {
+      return timestamp2;
     }
     function clampAndCoarsenConnectionTimingInfo(connectionTimingInfo, defaultStartTime, crossOriginIsolatedCapability) {
       if (!connectionTimingInfo?.startTime || connectionTimingInfo.startTime < defaultStartTime) {
@@ -11797,10 +11797,10 @@ var require_dns = __commonJS({
         return ip;
       }
       setRecords(origin, addresses) {
-        const timestamp = Date.now();
+        const timestamp2 = Date.now();
         const records = { records: { 4: null, 6: null } };
         for (const record2 of addresses) {
-          record2.timestamp = timestamp;
+          record2.timestamp = timestamp2;
           if (typeof record2.ttl === "number") {
             record2.ttl = Math.min(record2.ttl, this.#maxTTL);
           } else {
@@ -20237,8 +20237,8 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addRaw(text2, addEOL = false) {
-    this._buffer += text2;
+  addRaw(text3, addEOL = false) {
+    this._buffer += text3;
     return addEOL ? this.addEOL() : this;
   }
   /**
@@ -20334,10 +20334,10 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addHeading(text2, level) {
+  addHeading(text3, level) {
     const tag = `h${level}`;
     const allowedTag = ["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag) ? tag : "h1";
-    const element = this.wrap(allowedTag, text2);
+    const element = this.wrap(allowedTag, text3);
     return this.addRaw(element).addEOL();
   }
   /**
@@ -20366,9 +20366,9 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addQuote(text2, cite) {
+  addQuote(text3, cite) {
     const attrs = Object.assign({}, cite && { cite });
-    const element = this.wrap("blockquote", text2, attrs);
+    const element = this.wrap("blockquote", text3, attrs);
     return this.addRaw(element).addEOL();
   }
   /**
@@ -20379,8 +20379,8 @@ var Summary = class {
    *
    * @returns {Summary} summary instance
    */
-  addLink(text2, href) {
-    const element = this.wrap("a", text2, { href });
+  addLink(text3, href) {
+    const element = this.wrap("a", text3, { href });
     return this.addRaw(element).addEOL();
   }
 };
@@ -29870,8 +29870,8 @@ function ko_default() {
 }
 
 // ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text2) => {
-  return text2.charAt(0).toUpperCase() + text2.slice(1);
+var capitalizeFirstCharacter = (text3) => {
+  return text3.charAt(0).toUpperCase() + text3.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -42044,16 +42044,372 @@ var oidcBindingAttemptSchema = external_exports.object({
 });
 var oidcBindingAttemptListSchema = external_exports.object({ items: external_exports.array(oidcBindingAttemptSchema) });
 
-// ../shared/dist/schemas/integrations.js
+// ../shared/dist/domain/integration-providers.js
+var INTEGRATION_PROVIDER_KEYS = [
+  "vercel",
+  "github_actions",
+  "docker",
+  "cloud_runtime"
+];
+var NONE2 = {
+  credentialHealthChecks: false,
+  outboundSync: false,
+  reconciliation: false,
+  remoteDeletion: false,
+  webhooks: false,
+  environmentMapping: false,
+  runtimeRetrieval: false,
+  oidcFederation: false
+};
+var INTEGRATION_PROVIDERS = {
+  vercel: {
+    key: "vercel",
+    label: "Vercel",
+    connectionKind: "stored_credential",
+    capabilities: {
+      ...NONE2,
+      credentialHealthChecks: true,
+      outboundSync: true,
+      reconciliation: true,
+      remoteDeletion: true,
+      environmentMapping: true
+    }
+  },
+  github_actions: {
+    key: "github_actions",
+    label: "GitHub Actions",
+    connectionKind: "federated_binding",
+    capabilities: { ...NONE2, runtimeRetrieval: true, oidcFederation: true }
+  },
+  docker: {
+    key: "docker",
+    label: "Docker",
+    connectionKind: "runtime_client",
+    capabilities: { ...NONE2, runtimeRetrieval: true }
+  },
+  cloud_runtime: {
+    key: "cloud_runtime",
+    label: "Cloud runtimes",
+    connectionKind: "runtime_client",
+    capabilities: { ...NONE2, runtimeRetrieval: true }
+  }
+};
+
+// ../shared/dist/domain/sync-job.js
+var SYNC_JOB_STATUSES = [
+  "AWAITING_APPROVAL",
+  "QUEUED",
+  "RUNNING",
+  "SUCCEEDED",
+  "PARTIAL",
+  "FAILED",
+  "RETRY_SCHEDULED",
+  "CANCELLED",
+  "DEAD_LETTERED"
+];
+
+// ../shared/dist/schemas/integration-automation.js
+var AUTOMATION_LIMITS = {
+  maxRulesPerProject: 50,
+  minIntervalMinutes: 15,
+  maxIntervalMinutes: 43200,
+  /** How often a secret update rule looks for new versions. */
+  secretUpdatePollMinutes: 5,
+  approvalTtlHours: 24,
+  policyRequestTtlHours: 168,
+  maxPolicyValidityDays: 90
+};
 var CONTROL3 = /[\p{Cc}\p{Cf}]/u;
-var name = external_exports.string().trim().min(1, "Enter a name").max(100).refine((v) => !CONTROL3.test(v), "Remove control characters");
+var text2 = (max) => external_exports.string().trim().max(max).refine((v) => !CONTROL3.test(v), "Remove control characters");
+var planHash = external_exports.string().regex(/^[0-9a-f]{64}$/);
+var userRef = external_exports.object({ id: external_exports.uuid(), email: external_exports.string(), displayName: external_exports.string().nullable() });
+var timestamp = external_exports.iso.datetime();
+var syncJobStatusSchema = external_exports.enum(SYNC_JOB_STATUSES);
+var syncTriggerSchema = external_exports.enum([
+  "MANUAL",
+  "SCHEDULED",
+  "SECRET_CHANGED",
+  "RECONCILIATION"
+]);
+var syncAttemptStatusSchema = external_exports.enum([
+  "RUNNING",
+  "SUCCEEDED",
+  "PARTIAL",
+  "FAILED",
+  "CANCELLED",
+  "LOST"
+]);
+var syncAttemptSchema = external_exports.object({
+  id: external_exports.uuid(),
+  number: external_exports.number().int(),
+  status: syncAttemptStatusSchema,
+  startedAt: timestamp,
+  finishedAt: timestamp.nullable(),
+  errorCode: external_exports.string().nullable(),
+  errorMessage: external_exports.string().nullable(),
+  counts: external_exports.record(external_exports.string(), external_exports.number().int()),
+  /** A provider write that may or may not have landed when the worker stopped. */
+  uncertainKey: external_exports.string().nullable()
+});
+var syncAttemptListSchema = paginatedSchema(syncAttemptSchema);
+var syncJobQuerySchema = paginationQuerySchema.extend({
+  status: syncJobStatusSchema.optional(),
+  integrationId: external_exports.uuid().optional(),
+  environmentId: external_exports.uuid().optional(),
+  provider: external_exports.enum(INTEGRATION_PROVIDER_KEYS).optional(),
+  from: timestamp.optional(),
+  to: timestamp.optional(),
+  /** Matches the integration's name or the reason given for the run. */
+  search: external_exports.string().trim().max(100).optional()
+});
+var createSyncJobInputSchema = external_exports.object({
+  planHash,
+  overwrite: external_exports.boolean().default(false),
+  removeManaged: external_exports.boolean().default(false),
+  confirmProtected: external_exports.boolean().default(false),
+  confirmProduction: external_exports.boolean().default(false),
+  reason: text2(200).optional(),
+  /** Run from a reconciliation preview rather than a sync preview. */
+  reconcile: external_exports.boolean().default(false)
+}).strict();
+var automationTriggerSchema = external_exports.enum([
+  /** A saved configuration, run only when someone asks. */
+  "MANUAL",
+  "SCHEDULE",
+  /** Runs when new secret versions are waiting to be copied. */
+  "SECRET_UPDATE",
+  /** Reports drift on a schedule. Never changes the provider. */
+  "RECONCILIATION",
+  /** Checks a connection on a schedule, usually to notice it recovering. */
+  "HEALTH_CHECK"
+]);
+var ruleFailurePolicySchema = external_exports.enum(["PAUSE_RULE", "KEEP_ENABLED"]);
+var SCHEDULED_TRIGGERS = ["SCHEDULE", "RECONCILIATION", "HEALTH_CHECK"];
+var intervalMinutes = external_exports.number().int().min(AUTOMATION_LIMITS.minIntervalMinutes, "Run at most every 15 minutes").max(AUTOMATION_LIMITS.maxIntervalMinutes, "Run at least every 30 days");
+var ruleName = text2(100).min(1, "Enter a name");
+var createAutomationRuleInputSchema = external_exports.object({
+  name: ruleName,
+  integrationId: external_exports.uuid(),
+  /** The source environment and target come from the mapping. */
+  mappingId: external_exports.uuid().optional(),
+  trigger: automationTriggerSchema,
+  intervalMinutes: intervalMinutes.optional(),
+  failurePolicy: ruleFailurePolicySchema.default("PAUSE_RULE"),
+  /** Automation is opt in: a rule stays off until someone turns it on. */
+  enabled: external_exports.boolean().default(false)
+}).strict().refine((v) => SCHEDULED_TRIGGERS.includes(v.trigger) === (v.intervalMinutes !== void 0), {
+  message: "Set an interval for scheduled triggers only",
+  path: ["intervalMinutes"]
+}).refine((v) => v.trigger === "HEALTH_CHECK" || v.mappingId !== void 0, {
+  message: "Choose a mapping",
+  path: ["mappingId"]
+});
+var updateAutomationRuleInputSchema = external_exports.object({
+  name: ruleName.optional(),
+  intervalMinutes: intervalMinutes.optional(),
+  failurePolicy: ruleFailurePolicySchema.optional(),
+  enabled: external_exports.boolean().optional()
+}).strict().refine((v) => Object.keys(v).length > 0, "Change at least one setting");
+var automationRuleSchema = external_exports.object({
+  id: external_exports.uuid(),
+  name: external_exports.string(),
+  integrationId: external_exports.uuid(),
+  mappingId: external_exports.uuid().nullable(),
+  source: external_exports.object({ id: external_exports.uuid(), name: external_exports.string(), isProtected: external_exports.boolean() }).nullable(),
+  target: external_exports.string().nullable(),
+  trigger: automationTriggerSchema,
+  enabled: external_exports.boolean(),
+  intervalMinutes: external_exports.number().int().nullable(),
+  failurePolicy: ruleFailurePolicySchema,
+  consecutiveFailures: external_exports.number().int(),
+  pausedAt: timestamp.nullable(),
+  pausedReason: external_exports.string().nullable(),
+  lastEvaluatedAt: timestamp.nullable(),
+  nextEvaluationAt: timestamp.nullable(),
+  lastJobId: external_exports.uuid().nullable(),
+  /** Runs to a protected target need approval each time unless a policy covers them. */
+  policy: external_exports.object({
+    required: external_exports.boolean(),
+    active: external_exports.boolean(),
+    approvedBy: userRef.nullable(),
+    expiresAt: timestamp.nullable()
+  }),
+  createdBy: userRef.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp
+});
+var automationRuleListSchema = external_exports.object({ items: external_exports.array(automationRuleSchema) });
+var approvalKindSchema = external_exports.enum(["SYNC_RUN", "AUTOMATION_POLICY"]);
+var approvalStatusSchema = external_exports.enum([
+  "PENDING",
+  "APPROVED",
+  "DENIED",
+  "CANCELLED",
+  "EXPIRED"
+]);
+var integrationApprovalSchema = external_exports.object({
+  id: external_exports.uuid(),
+  kind: approvalKindSchema,
+  status: approvalStatusSchema,
+  integrationId: external_exports.uuid(),
+  mappingId: external_exports.uuid().nullable(),
+  environment: external_exports.object({ id: external_exports.uuid(), name: external_exports.string(), isProtected: external_exports.boolean() }),
+  target: external_exports.string().nullable(),
+  jobId: external_exports.uuid().nullable(),
+  ruleId: external_exports.uuid().nullable(),
+  /** The exact plan or policy this covers; a different one needs a new approval. */
+  planHash: external_exports.string().nullable(),
+  /** Planned change counts and key names. Never values. */
+  summary: external_exports.object({
+    counts: external_exports.record(external_exports.string(), external_exports.number().int()),
+    keys: external_exports.array(external_exports.string()),
+    truncated: external_exports.boolean()
+  }),
+  requiredApprovals: external_exports.number().int(),
+  approvals: external_exports.number().int(),
+  requestedBy: userRef.nullable(),
+  expiresAt: timestamp,
+  decidedAt: timestamp.nullable(),
+  createdAt: timestamp,
+  decisions: external_exports.array(external_exports.object({
+    reviewer: userRef,
+    decision: external_exports.enum(["APPROVED", "REJECTED"]),
+    comment: external_exports.string().nullable(),
+    createdAt: timestamp
+  })),
+  /** The caller could decide this approval now. */
+  canDecide: external_exports.boolean()
+});
+var integrationApprovalListSchema = external_exports.object({
+  items: external_exports.array(integrationApprovalSchema)
+});
+var approvalQuerySchema = external_exports.object({ status: approvalStatusSchema.optional() });
+var decideApprovalInputSchema = external_exports.object({ comment: text2(500).optional() }).strict();
+var integrationHealthStatusSchema = external_exports.enum([
+  "ACTIVE",
+  "DEGRADED",
+  "AUTH_EXPIRED",
+  "PERMISSION_DENIED",
+  "PROVIDER_UNAVAILABLE",
+  "DISABLED",
+  "UNKNOWN"
+]);
+var integrationHealthCheckSchema = external_exports.object({
+  id: external_exports.uuid(),
+  status: integrationHealthStatusSchema,
+  errorCode: external_exports.string().nullable(),
+  latencyMs: external_exports.number().int().nullable(),
+  trigger: external_exports.enum(["manual", "scheduled", "rule"]),
+  checkedAt: timestamp
+});
+var integrationHealthSchema = external_exports.object({
+  integrationId: external_exports.uuid(),
+  status: integrationHealthStatusSchema,
+  consecutiveFailures: external_exports.number().int(),
+  lastCheckedAt: timestamp.nullable(),
+  nextCheckAt: timestamp.nullable(),
+  history: external_exports.array(integrationHealthCheckSchema)
+});
+var driftKindSchema = external_exports.enum([
+  /** Metadata agrees. The value itself was not compared. */
+  "NO_DRIFT_DETECTED",
+  /** A newer EnvVault version has not been copied yet. */
+  "STALE_VERSION",
+  /** EnvVault has this variable and has never copied it. */
+  "NOT_SYNCED",
+  /** EnvVault wrote this variable and the provider no longer has it. */
+  "MISSING_MANAGED",
+  "CHANGED_EXTERNALLY",
+  /** A provider variable with this key exists that EnvVault did not create. */
+  "UNMANAGED_CONFLICT",
+  /** The provider variable also targets other environments. */
+  "MAPPING_DISCREPANCY",
+  /** EnvVault manages it but the key left the environment. */
+  "ORPHANED_MANAGED"
+]);
+var driftVerificationSchema = external_exports.enum(["VALUE_NOT_VERIFIABLE", "NOT_APPLICABLE"]);
+var driftItemSchema = external_exports.object({
+  key: external_exports.string(),
+  kind: driftKindSchema,
+  verification: driftVerificationSchema,
+  /** What a reconciliation run would do with this key if it were confirmed. */
+  plannedAction: external_exports.enum(["create", "update", "unchanged", "conflict", "remove"])
+});
+var driftReportSchema = external_exports.object({
+  mappingId: external_exports.uuid(),
+  checkedAt: timestamp,
+  status: external_exports.enum(["NO_DRIFT_DETECTED", "DRIFTED", "TARGET_MISSING"]),
+  items: external_exports.array(driftItemSchema),
+  counts: external_exports.partialRecord(driftKindSchema, external_exports.number().int()),
+  /** Provider variables EnvVault does not manage; reconciliation never touches them. */
+  unrelated: external_exports.number().int(),
+  planHash: planHash.nullable(),
+  lastSuccessfulSyncAt: timestamp.nullable(),
+  /** Vercel never returns values, so equality can only be inferred from metadata. */
+  limitations: external_exports.array(external_exports.string())
+});
+var capabilitiesSchema = external_exports.object({
+  credentialHealthChecks: external_exports.boolean(),
+  outboundSync: external_exports.boolean(),
+  reconciliation: external_exports.boolean(),
+  remoteDeletion: external_exports.boolean(),
+  webhooks: external_exports.boolean(),
+  environmentMapping: external_exports.boolean(),
+  runtimeRetrieval: external_exports.boolean(),
+  oidcFederation: external_exports.boolean()
+});
+var integrationConnectionSummarySchema = external_exports.object({
+  id: external_exports.uuid(),
+  provider: external_exports.enum(INTEGRATION_PROVIDER_KEYS),
+  name: external_exports.string(),
+  status: external_exports.enum(["ACTIVE", "DISABLED", "ERROR", "DISCONNECTED"]),
+  health: integrationHealthStatusSchema,
+  linkedProject: external_exports.string().nullable(),
+  mappings: external_exports.array(external_exports.object({
+    id: external_exports.uuid(),
+    environment: external_exports.object({ id: external_exports.uuid(), name: external_exports.string(), isProtected: external_exports.boolean() }),
+    target: external_exports.string(),
+    lastSyncedAt: timestamp.nullable()
+  })),
+  lastSuccessfulSyncAt: timestamp.nullable(),
+  lastFailedSyncAt: timestamp.nullable(),
+  pendingJobs: external_exports.number().int(),
+  pendingApprovals: external_exports.number().int(),
+  rules: external_exports.number().int()
+});
+var connectionKinds = external_exports.enum([
+  "stored_credential",
+  "federated_binding",
+  "runtime_client"
+]);
+var integrationSummarySchema = external_exports.object({
+  providers: external_exports.array(external_exports.object({
+    key: external_exports.enum(INTEGRATION_PROVIDER_KEYS),
+    label: external_exports.string(),
+    connectionKind: connectionKinds,
+    capabilities: capabilitiesSchema,
+    /** Connections, bindings or null where nothing here can be counted. */
+    configured: external_exports.number().int().nullable()
+  })),
+  connections: external_exports.array(integrationConnectionSummarySchema),
+  totals: external_exports.object({
+    pendingJobs: external_exports.number().int(),
+    pendingApprovals: external_exports.number().int(),
+    failedLast24Hours: external_exports.number().int(),
+    enabledRules: external_exports.number().int()
+  })
+});
+
+// ../shared/dist/schemas/integrations.js
+var CONTROL4 = /[\p{Cc}\p{Cf}]/u;
+var name = external_exports.string().trim().min(1, "Enter a name").max(100).refine((v) => !CONTROL4.test(v), "Remove control characters");
 var providerToken = external_exports.string().trim().min(16, "Paste the whole access token").max(512).regex(/^[\x21-\x7e]+$/, "Paste the token without spaces");
 var providerId = external_exports.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_-]+$/, "Use the id shown by the provider");
 var gitBranch = external_exports.string().trim().min(1).max(250).regex(/^[A-Za-z0-9._/@+-]+$/, "Use a branch name").refine((v) => !v.includes(".."), "Use a branch name");
 var integrationProviderSchema = external_exports.enum(["vercel"]);
 var integrationStatusSchema = external_exports.enum(["ACTIVE", "DISABLED", "ERROR", "DISCONNECTED"]);
 var integrationTargetSchema = external_exports.enum(["DEVELOPMENT", "PREVIEW", "PRODUCTION", "CUSTOM"]);
-var userRef = external_exports.object({ id: external_exports.uuid(), email: external_exports.string(), displayName: external_exports.string().nullable() });
+var userRef2 = external_exports.object({ id: external_exports.uuid(), email: external_exports.string(), displayName: external_exports.string().nullable() });
 var integrationConnectionSchema = external_exports.object({
   id: external_exports.uuid(),
   provider: integrationProviderSchema,
@@ -42064,11 +42420,13 @@ var integrationConnectionSchema = external_exports.object({
   linkedProject: external_exports.object({ id: external_exports.string(), name: external_exports.string() }).nullable(),
   /** A credential is stored (never returned). */
   hasCredential: external_exports.boolean(),
+  /** From the last provider check; UNKNOWN until one has run. */
+  health: integrationHealthStatusSchema,
   lastCheckedAt: external_exports.iso.datetime().nullable(),
   lastErrorCode: external_exports.string().nullable(),
   lastSyncedAt: external_exports.iso.datetime().nullable(),
   createdAt: external_exports.iso.datetime(),
-  createdBy: userRef.nullable()
+  createdBy: userRef2.nullable()
 });
 var integrationListSchema = external_exports.object({ items: external_exports.array(integrationConnectionSchema) });
 var createVercelConnectionInputSchema = external_exports.object({ name, token: providerToken, teamId: providerId.optional() }).strict();
@@ -42151,15 +42509,35 @@ var syncInputSchema = external_exports.object({
 var syncItemResultSchema = external_exports.object({
   key: external_exports.string(),
   action: syncActionSchema,
-  outcome: external_exports.enum(["written", "removed", "unchanged", "skipped", "failed", "not_attempted"]),
+  outcome: external_exports.enum([
+    "written",
+    "removed",
+    "unchanged",
+    "skipped",
+    "failed",
+    "not_attempted",
+    /** The worker stopped during this write; a preview shows what the provider holds. */
+    "uncertain"
+  ]),
   errorCode: external_exports.string().nullable()
 });
 var syncJobSchema = external_exports.object({
   id: external_exports.uuid(),
+  integrationId: external_exports.uuid(),
   mappingId: external_exports.uuid().nullable(),
   environmentId: external_exports.uuid(),
-  status: external_exports.enum(["QUEUED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "CANCELLED"]),
-  trigger: external_exports.enum(["MANUAL", "SCHEDULED", "SECRET_CHANGED"]),
+  status: syncJobStatusSchema,
+  trigger: syncTriggerSchema,
+  reason: external_exports.string().nullable(),
+  /** The automation rule that started this run, if one did. */
+  rule: external_exports.object({ id: external_exports.uuid(), name: external_exports.string() }).nullable(),
+  retryOfJobId: external_exports.uuid().nullable(),
+  attempt: external_exports.number().int(),
+  maxAttempts: external_exports.number().int(),
+  /** When a job waiting to retry or run becomes eligible. */
+  scheduledAt: external_exports.iso.datetime(),
+  cancelRequested: external_exports.boolean(),
+  createdAt: external_exports.iso.datetime(),
   startedAt: external_exports.iso.datetime().nullable(),
   finishedAt: external_exports.iso.datetime().nullable(),
   errorCode: external_exports.string().nullable(),
@@ -42168,11 +42546,68 @@ var syncJobSchema = external_exports.object({
   retryAfterSeconds: external_exports.number().int().nullable(),
   counts: external_exports.record(external_exports.string(), external_exports.number().int()),
   items: external_exports.array(syncItemResultSchema),
-  requestedBy: userRef.nullable(),
+  requestedBy: userRef2.nullable(),
   /** Vercel applies changed variables to new deployments only. */
   redeployRequired: external_exports.boolean()
 });
 var syncJobListSchema = external_exports.object({ items: external_exports.array(syncJobSchema) });
+
+// ../shared/dist/schemas/notifications.js
+var NOTIFICATION_CATEGORIES = [
+  "integration_failures",
+  "integration_approvals",
+  "integration_health"
+];
+var notificationCategorySchema = external_exports.enum(NOTIFICATION_CATEGORIES);
+var NOTIFICATION_TYPES = {
+  connectionAuthFailed: "integration.connection_auth_failed",
+  syncFailed: "integration.sync_failed",
+  repeatedFailures: "integration.repeated_failures",
+  deadLettered: "integration.job_dead_lettered",
+  approvalRequired: "integration.approval_required",
+  approvalGranted: "integration.approval_granted",
+  approvalDenied: "integration.approval_denied",
+  integrationDisabled: "integration.disabled",
+  reconciliationFailed: "integration.reconciliation_failed",
+  driftDetected: "integration.drift_detected"
+};
+var NOTIFICATION_CATEGORY_OF = {
+  [NOTIFICATION_TYPES.connectionAuthFailed]: "integration_health",
+  [NOTIFICATION_TYPES.syncFailed]: "integration_failures",
+  [NOTIFICATION_TYPES.repeatedFailures]: "integration_failures",
+  [NOTIFICATION_TYPES.deadLettered]: "integration_failures",
+  [NOTIFICATION_TYPES.approvalRequired]: "integration_approvals",
+  [NOTIFICATION_TYPES.approvalGranted]: "integration_approvals",
+  [NOTIFICATION_TYPES.approvalDenied]: "integration_approvals",
+  [NOTIFICATION_TYPES.integrationDisabled]: "integration_health",
+  [NOTIFICATION_TYPES.reconciliationFailed]: "integration_failures",
+  [NOTIFICATION_TYPES.driftDetected]: "integration_health"
+};
+var notificationSchema = external_exports.object({
+  id: external_exports.uuid(),
+  type: external_exports.string(),
+  title: external_exports.string(),
+  body: external_exports.string().nullable(),
+  workspaceId: external_exports.uuid().nullable(),
+  /** A path inside the app, when the notification has a place to open. */
+  link: external_exports.string().nullable(),
+  readAt: external_exports.iso.datetime().nullable(),
+  createdAt: external_exports.iso.datetime()
+});
+var notificationListSchema = paginatedSchema(notificationSchema).extend({
+  unread: external_exports.number().int()
+});
+var notificationQuerySchema = paginationQuerySchema.extend({
+  unreadOnly: external_exports.stringbool().default(false)
+});
+var notificationPreferenceSchema = external_exports.object({
+  category: notificationCategorySchema,
+  inApp: external_exports.boolean()
+});
+var notificationPreferenceListSchema = external_exports.object({
+  items: external_exports.array(notificationPreferenceSchema)
+});
+var updateNotificationPreferencesInputSchema = external_exports.object({ items: external_exports.array(notificationPreferenceSchema).min(1).max(20) }).strict();
 
 // ../sdk/dist/errors.js
 var EnvVaultApiError = class extends Error {
@@ -43130,6 +43565,145 @@ var EnvVaultClient = class _EnvVaultClient {
       schema: syncJobListSchema
     });
   }
+  /* ------------------------------------------------ integration automation */
+  integrationSummary(workspaceId, projectId) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/summary`, {
+      schema: integrationSummarySchema
+    });
+  }
+  /**
+   * Queues a previewed synchronisation and returns at once: poll `syncJob`, or
+   * read `status`, which is AWAITING_APPROVAL when a reviewer must decide first.
+   * Needs a recent step up.
+   */
+  createSyncJob(workspaceId, projectId, id, mappingId, input2) {
+    return this.request(`${integrationPath(workspaceId, projectId, id)}/mappings/${encodeURIComponent(mappingId)}/jobs`, { method: "POST", body: input2, schema: syncJobSchema });
+  }
+  listSyncJobs(workspaceId, projectId, query = {}) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs${toQuery({ ...query })}`, {
+      schema: syncJobPageSchema
+    });
+  }
+  syncJob(workspaceId, projectId, jobId) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}`, { schema: syncJobSchema });
+  }
+  syncJobAttempts(workspaceId, projectId, jobId, query = {}) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/attempts${toQuery(query)}`, { schema: syncAttemptListSchema });
+  }
+  /** A running job stops at its next check; variables already written stay written. */
+  cancelSyncJob(workspaceId, projectId, jobId) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST", schema: syncJobSchema });
+  }
+  /** Starts a new job for what a finished one left undone. Needs a recent step up. */
+  retrySyncJob(workspaceId, projectId, jobId) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST", schema: syncJobSchema });
+  }
+  /** A dry run: changes nothing, and never claims a value matches when it cannot be compared. */
+  reconcilePreview(workspaceId, projectId, id, mappingId) {
+    return this.request(`${integrationPath(workspaceId, projectId, id)}/mappings/${encodeURIComponent(mappingId)}/reconcile/preview`, { method: "POST", schema: driftReportSchema });
+  }
+  integrationHealth(workspaceId, projectId, id) {
+    return this.request(`${integrationPath(workspaceId, projectId, id)}/health`, {
+      schema: integrationHealthSchema
+    });
+  }
+  automationRules(workspaceId, projectId) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/automation-rules`, {
+      schema: automationRuleListSchema
+    });
+  }
+  automationRule(workspaceId, projectId, ruleId) {
+    return this.request(rulePath(workspaceId, projectId, ruleId), {
+      schema: automationRuleSchema
+    });
+  }
+  /** Off until enabled. Needs a recent step up. */
+  createAutomationRule(workspaceId, projectId, input2) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/automation-rules`, {
+      method: "POST",
+      body: input2,
+      schema: automationRuleSchema
+    });
+  }
+  /** Any change clears the rule's automation policy. Needs a recent step up. */
+  updateAutomationRule(workspaceId, projectId, ruleId, input2) {
+    return this.request(rulePath(workspaceId, projectId, ruleId), {
+      method: "PATCH",
+      body: input2,
+      schema: automationRuleSchema
+    });
+  }
+  async deleteAutomationRule(workspaceId, projectId, ruleId) {
+    await this.request(rulePath(workspaceId, projectId, ruleId), { method: "DELETE" });
+  }
+  runAutomationRule(workspaceId, projectId, ruleId) {
+    return this.request(`${rulePath(workspaceId, projectId, ruleId)}/run`, {
+      method: "POST",
+      schema: syncJobSchema
+    });
+  }
+  /** Asks a reviewer for a policy covering this exact rule on a protected target. */
+  requestAutomationPolicy(workspaceId, projectId, ruleId) {
+    return this.request(`${rulePath(workspaceId, projectId, ruleId)}/policy-request`, {
+      method: "POST",
+      schema: integrationApprovalSchema
+    });
+  }
+  integrationApprovals(workspaceId, projectId, query = {}) {
+    return this.request(`${integrationPath(workspaceId, projectId)}/approvals${toQuery(query)}`, {
+      schema: integrationApprovalListSchema
+    });
+  }
+  integrationApproval(workspaceId, projectId, approvalId) {
+    return this.request(approvalPath(workspaceId, projectId, approvalId), {
+      schema: integrationApprovalSchema
+    });
+  }
+  /** Needs a recent step up and `change_request:review`. The requester cannot approve. */
+  approveIntegration(workspaceId, projectId, approvalId, input2 = {}) {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/approve`, {
+      method: "POST",
+      body: input2,
+      schema: integrationApprovalSchema
+    });
+  }
+  denyIntegration(workspaceId, projectId, approvalId, input2 = {}) {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/deny`, {
+      method: "POST",
+      body: input2,
+      schema: integrationApprovalSchema
+    });
+  }
+  cancelIntegrationApproval(workspaceId, projectId, approvalId) {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/cancel`, {
+      method: "POST",
+      schema: integrationApprovalSchema
+    });
+  }
+  /* ---------------------------------------------------------- notifications */
+  notifications(query = {}) {
+    return this.request(`/notifications${toQuery(query)}`, {
+      schema: notificationListSchema
+    });
+  }
+  async markNotificationRead(id) {
+    await this.request(`/notifications/${encodeURIComponent(id)}/read`, { method: "POST" });
+  }
+  async markAllNotificationsRead() {
+    await this.request("/notifications/read-all", { method: "POST" });
+  }
+  notificationPreferences() {
+    return this.request("/notifications/preferences", {
+      schema: notificationPreferenceListSchema
+    });
+  }
+  updateNotificationPreferences(input2) {
+    return this.request("/notifications/preferences", {
+      method: "PUT",
+      body: input2,
+      schema: notificationPreferenceListSchema
+    });
+  }
   /* --------------------------------------------- machine side (evv_mt_) */
   /**
    * Exchanges a GitHub Actions OIDC identity token for a machine access
@@ -43373,8 +43947,8 @@ function toQuery(params) {
       search.set(key, String(value));
     }
   }
-  const text2 = search.toString();
-  return text2 ? `?${text2}` : "";
+  const text3 = search.toString();
+  return text3 ? `?${text3}` : "";
 }
 function projectPath(workspaceId, projectId) {
   return `${workspacePath(workspaceId)}/projects/${encodeURIComponent(projectId)}`;
@@ -43391,9 +43965,16 @@ function secretPath(workspaceId, projectId, environmentId, secretId) {
 function snapshotPath(workspaceId, projectId, environmentId, snapshotId) {
   return `${environmentPath(workspaceId, projectId, environmentId)}/snapshots/${encodeURIComponent(snapshotId)}`;
 }
+var syncJobPageSchema = paginatedSchema(syncJobSchema);
 function integrationPath(workspaceId, projectId, id) {
   const base = `${projectPath(workspaceId, projectId)}/integrations`;
   return id ? `${base}/${encodeURIComponent(id)}` : base;
+}
+function rulePath(workspaceId, projectId, ruleId) {
+  return `${integrationPath(workspaceId, projectId)}/automation-rules/${encodeURIComponent(ruleId)}`;
+}
+function approvalPath(workspaceId, projectId, approvalId) {
+  return `${integrationPath(workspaceId, projectId)}/approvals/${encodeURIComponent(approvalId)}`;
 }
 function bindingPath(workspaceId, projectId, bindingId) {
   const base = `${projectPath(workspaceId, projectId)}/oidc-trust-bindings`;
@@ -43853,8 +44434,8 @@ function masksFor(value) {
   add(JSON.stringify(value).slice(1, -1));
   return [...masks];
 }
-function redact(text2, values) {
-  let out = text2;
+function redact(text3, values) {
+  let out = text3;
   const sorted = [...values].filter((v) => v.length >= MIN_MASK_LENGTH).sort((a, b) => b.length - a.length);
   for (const value of sorted) out = out.split(value).join("***");
   return out;

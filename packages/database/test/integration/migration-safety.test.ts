@@ -592,3 +592,158 @@ describe(`migration ${MACHINE}`, { timeout: 180_000 }, () => {
     expect(Number(tables[0]?.n)).toBe(1);
   });
 });
+
+const STATUSES = '20261029090000_integration_sync_statuses';
+const AUTOMATION = '20261029090100_integration_automation';
+const AUTOMATION_ROLLBACK = join(PACKAGE_DIR, 'prisma', 'rollbacks', `${AUTOMATION}.down.sql`);
+const P = {
+  user: '0190c000-0000-7000-8000-0000000000a1',
+  workspace: '0190c000-0000-7000-8000-0000000000a2',
+  project: '0190c000-0000-7000-8000-0000000000a3',
+  environment: '0190c000-0000-7000-8000-0000000000a4',
+  key: '0190c000-0000-7000-8000-0000000000a5',
+  connection: '0190c000-0000-7000-8000-0000000000a6',
+  mapping: '0190c000-0000-7000-8000-0000000000a7',
+  managed: '0190c000-0000-7000-8000-0000000000a8',
+  finished: '0190c000-0000-7000-8000-0000000000b1',
+  partial: '0190c000-0000-7000-8000-0000000000b2',
+  stuck: '0190c000-0000-7000-8000-0000000000b3',
+  notification: '0190c000-0000-7000-8000-0000000000c1',
+};
+
+/** What Phase 5B leaves behind: a connection, a mapping, finished jobs and one stuck mid run. */
+async function load5bData(db: PrismaClient): Promise<void> {
+  const job = (id: string, status: string, code: string | null, summary: string) =>
+    `INSERT INTO integration_sync_jobs (id, workspace_id, project_id, integration_connection_id, environment_id,
+       mapping_id, status, trigger, attempt, started_at, finished_at, error_code, requested_by_id, plan_hash, summary, updated_at)
+     VALUES ('${id}', '${P.workspace}', '${P.project}', '${P.connection}', '${P.environment}', '${P.mapping}', '${status}',
+       'MANUAL', 1, now() - interval '1 hour', ${status === 'RUNNING' ? 'NULL' : 'now()'}, ${code ? `'${code}'` : 'NULL'},
+       '${P.user}', '${'a'.repeat(64)}', '${summary}', now())`;
+  const statements = [
+    `INSERT INTO users (id, email, auth_user_id, updated_at) VALUES ('${P.user}', 'fivebee@example.test', 'auth-5b', now())`,
+    `INSERT INTO workspaces (id, name, slug, updated_at) VALUES ('${P.workspace}', 'Five B', 'five-b', now())`,
+    `INSERT INTO projects (id, workspace_id, name, slug, updated_at, color, icon) VALUES ('${P.project}', '${P.workspace}', 'Site', 'site', now(), 'slate', 'box')`,
+    `INSERT INTO environments (id, workspace_id, project_id, name, slug, kind, sort_order, updated_at, color) VALUES ('${P.environment}', '${P.workspace}', '${P.project}', 'Development', 'development', 'DEVELOPMENT', 0, now(), 'slate')`,
+    `INSERT INTO encryption_keys (id, workspace_id, version, kms_provider, kms_key_ref, updated_at) VALUES ('${P.key}', '${P.workspace}', 1, 'local', 'local-5b', now())`,
+    `INSERT INTO integration_connections (id, workspace_id, project_id, provider, name, status, config, external_account_id,
+       credential_ciphertext, credential_iv, credential_auth_tag, credential_encrypted_data_key, credential_algorithm,
+       credential_envelope_version, credential_kms_key_version, encryption_key_id, last_synced_at, created_by_id, updated_at)
+     VALUES ('${P.connection}', '${P.workspace}', '${P.project}', 'VERCEL', 'Vercel', 'ACTIVE', '{"teamId":"team_a"}', 'team_a',
+       '\\x0102', '\\x0304', '\\x0506', '\\x0708', 'AES_256_GCM', 1, 1, '${P.key}', now(), '${P.user}', now())`,
+    `INSERT INTO integration_environment_mappings (id, workspace_id, project_id, integration_connection_id, environment_id, target, last_synced_at, updated_at)
+     VALUES ('${P.mapping}', '${P.workspace}', '${P.project}', '${P.connection}', '${P.environment}', 'PREVIEW', now(), now())`,
+    `INSERT INTO integration_managed_variables (id, workspace_id, mapping_id, key, provider_variable_id, provider_updated_at, updated_at)
+     VALUES ('${P.managed}', '${P.workspace}', '${P.mapping}', 'API_KEY', 'env_1', 1700000000000, now())`,
+    job(P.finished, 'SUCCEEDED', null, '{"counts":{"written":2}}'),
+    job(P.partial, 'PARTIAL', 'PROVIDER_REJECTED', '{"counts":{"written":1,"failed":1}}'),
+    job(P.stuck, 'RUNNING', null, '{}'),
+    `INSERT INTO notifications (id, recipient_id, workspace_id, type, title) VALUES ('${P.notification}', '${P.user}', '${P.workspace}', 'invitation.received', 'Hello')`,
+  ];
+  for (const sql of statements) await db.$executeRawUnsafe(sql);
+}
+
+describe(`migration ${AUTOMATION}`, { timeout: 180_000 }, () => {
+  const before = ALL.slice(0, ALL.indexOf(STATUSES));
+  const through = [...before, STATUSES, AUTOMATION];
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(before);
+    db = createPrismaClient({ connectionString: url });
+    await load5bData(db);
+    return db;
+  }
+
+  const count = async (client: PrismaClient, table: string) =>
+    Number(
+      (await client.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${table}`))[0]?.n,
+    );
+
+  it('keeps every 5B record and retires the job no process owns', async () => {
+    const client = await fresh();
+    const credential = await client.$queryRawUnsafe<{ credential_ciphertext: Buffer }[]>(
+      `SELECT credential_ciphertext FROM integration_connections`,
+    );
+    deploy(through);
+
+    const jobs = await client.$queryRawUnsafe<
+      { id: string; status: string; error_code: string | null; summary: unknown }[]
+    >(
+      `SELECT id, status::text AS status, error_code, summary FROM integration_sync_jobs ORDER BY id`,
+    );
+    expect(jobs.map((j) => [j.id, j.status, j.error_code])).toEqual([
+      [P.finished, 'SUCCEEDED', null],
+      [P.partial, 'PARTIAL', 'PROVIDER_REJECTED'],
+      [P.stuck, 'FAILED', 'STALE'],
+    ]);
+    expect(jobs[0]?.summary).toEqual({ counts: { written: 2 } });
+
+    const attempts = await client.$queryRawUnsafe<
+      { sync_job_id: string; number: number; status: string; counts: unknown }[]
+    >(
+      `SELECT sync_job_id, number, status::text AS status, counts FROM integration_sync_attempts ORDER BY sync_job_id`,
+    );
+    expect(attempts.map((a) => [a.sync_job_id, a.number, a.status])).toEqual([
+      [P.finished, 1, 'SUCCEEDED'],
+      [P.partial, 1, 'PARTIAL'],
+      [P.stuck, 1, 'FAILED'],
+    ]);
+    expect(attempts[1]?.counts).toEqual({ written: 1, failed: 1 });
+
+    const connections = await client.$queryRawUnsafe<
+      { health_status: string; status: string; credential_ciphertext: Buffer }[]
+    >(`SELECT health_status::text AS health_status, status::text AS status, credential_ciphertext
+       FROM integration_connections`);
+    // Nothing has checked this connection under the new model, so it cannot claim to be healthy.
+    expect(connections[0]).toMatchObject({ health_status: 'UNKNOWN', status: 'ACTIVE' });
+    expect(connections[0]?.credential_ciphertext).toEqual(credential[0]?.credential_ciphertext);
+    expect(await count(client, 'integration_environment_mappings')).toBe(1);
+    expect(await count(client, 'integration_managed_variables')).toBe(1);
+    expect(await count(client, 'notifications')).toBe(1);
+    expect(await count(client, 'integration_automation_rules')).toBe(0);
+  });
+
+  it('is atomic: a failure late in the script changes nothing', async () => {
+    const client = await fresh();
+    deploy([...before, STATUSES]);
+    const schema = await columnsOf(client);
+    const original = readFileSync(join(MIGRATIONS_DIR, AUTOMATION, 'migration.sql'), 'utf8');
+    const failing = original.replace(/COMMIT;\s*$/, 'SELECT 1 / 0;\nCOMMIT;\n');
+    expect(() => {
+      deploy(through, { name: AUTOMATION, sql: failing });
+    }).toThrow();
+    expect(await columnsOf(client)).toEqual(schema);
+    const stuck = await client.$queryRawUnsafe<{ status: string }[]>(
+      `SELECT status::text AS status FROM integration_sync_jobs WHERE id = '${P.stuck}'`,
+    );
+    expect(stuck[0]?.status).toBe('RUNNING');
+  });
+
+  it('has a rollback script that restores the 5B schema and allows reapplying', async () => {
+    const client = await fresh();
+    deploy([...before, STATUSES]);
+    const schema = await columnsOf(client);
+    deploy(through);
+    execSync(
+      `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(AUTOMATION_ROLLBACK)}`,
+      { stdio: 'pipe' },
+    );
+    expect(await columnsOf(client)).toEqual(schema);
+    expect(await count(client, 'integration_sync_jobs')).toBe(3);
+    expect(await count(client, 'integration_managed_variables')).toBe(1);
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name = '${AUTOMATION}'`,
+    );
+    deploy(through);
+    expect(await count(client, 'integration_sync_attempts')).toBe(3);
+  });
+});

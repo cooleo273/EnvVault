@@ -3,6 +3,12 @@ import { CliAuthRepository } from './cli-auth.repository.js';
 import { MachineIdentityRepository } from './machine-identity.repository.js';
 import { OidcTrustRepository } from './oidc-trust.repository.js';
 import { IntegrationRepository } from './integration.repository.js';
+import {
+  AutomationRuleRepository,
+  IntegrationApprovalRepository,
+} from './automation.repository.js';
+import { NotificationRepository } from './notification.repository.js';
+import { SyncJobRepository } from './sync-job.repository.js';
 import { IdempotencyRepository } from './idempotency.repository.js';
 import { MaintenanceJobRepository, RetentionRepository } from './retention.repository.js';
 import { KeyMaintenanceRepository } from './key-maintenance.repository.js';
@@ -47,8 +53,23 @@ export {
   type ManagedVariableRecord,
   type MappingRecord,
   type StoredCredential,
-  type SyncJobRecord,
 } from './integration.repository.js';
+export {
+  SyncJobRepository,
+  type JobOutcome,
+  type NewSyncJob,
+  type SyncJobDetail,
+  type SyncJobFilter,
+} from './sync-job.repository.js';
+export {
+  AutomationRuleRepository,
+  IntegrationApprovalRepository,
+  type AutomationRuleRecord,
+  type IntegrationApprovalRecord,
+  type NewIntegrationApproval,
+  type RuleFields,
+} from './automation.repository.js';
+export { NotificationRepository, type NewNotification } from './notification.repository.js';
 export {
   OidcTrustRepository,
   type NewOidcBinding,
@@ -204,6 +225,10 @@ export function createRepositories(db: DbClient) {
     machineIdentities: new MachineIdentityRepository(db),
     oidcTrust: new OidcTrustRepository(db),
     integrations: new IntegrationRepository(db),
+    syncJobs: new SyncJobRepository(db),
+    automationRules: new AutomationRuleRepository(db),
+    integrationApprovals: new IntegrationApprovalRepository(db),
+    notifications: new NotificationRepository(db),
     memberships: new MembershipRepository(db),
     projects: new ProjectRepository(db),
     projectMembers: new ProjectMemberRepository(db),

@@ -99,9 +99,24 @@ A complete example is `examples/container/compose.yaml`.
 `apps/cli/src/__tests__/docker.test.ts` (arguments, refused names, binary
 checks) and `apps/api/test/cli-docker.int-spec.ts` (the built CLI against the
 local API with a fake docker executable that records its arguments and which
-variables arrived). No real Docker daemon was available when Phase 5B was
-verified, so container behaviour itself (inspect visibility, Compose secret
-mounts) was not tested; check it manually:
+variables arrived). Phase 5C also verifies a real container receives runtime values
+without the service credential, and Compose mounts a runtime value as a secret file
+without exposing it as a container variable.
+
+Enable the real Docker tests against a disposable local database:
+
+```bash
+docker pull postgres:16
+TEST_DATABASE_URL=postgresql://envvault@127.0.0.1:55432/envvault_test \
+  INTEGRATION_TEST_DOCKER=1 \
+  pnpm --filter @envvault/api exec vitest run --config vitest.config.integration.ts test/cli-docker.int-spec.ts
+```
+
+The tests disable container networking and remove containers on exit. They use the
+already downloaded `postgres:16` image for its shell. Set
+`INTEGRATION_TEST_DOCKER_BIN` if Docker is installed somewhere other than the platform
+default. Tests are skipped unless explicitly enabled. Host inspection visibility
+remains a manual acceptance check:
 
 1. `envvault docker run --env development -- --rm alpine env` lists the keys.
 2. `docker inspect <container>` shows them (expected for variables).

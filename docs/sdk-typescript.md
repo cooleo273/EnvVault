@@ -98,6 +98,19 @@ managed with `listOidcTrustBindings`, `createOidcTrustBinding`,
 `previewSync`, `runSync` and `syncJobs` (people only). `runSync` is never
 retried automatically; see [integrations/vercel.md](integrations/vercel.md).
 
+### Integration automation
+
+`integrationSummary`, `createSyncJob`, `listSyncJobs`, `syncJob`, `syncJobAttempts`,
+`cancelSyncJob`, `retrySyncJob`, `reconcilePreview`, `integrationHealth`, `automationRules`,
+`automationRule`, `createAutomationRule`, `updateAutomationRule`, `deleteAutomationRule`,
+`runAutomationRule`, `requestAutomationPolicy`, `integrationApprovals`, `integrationApproval`,
+`approveIntegration`, `denyIntegration`, `cancelIntegrationApproval`, `notifications`,
+`markNotificationRead`, `markAllNotificationsRead`, `notificationPreferences` and
+`updateNotificationPreferences`. `createSyncJob` returns at once: read `status`, then poll
+`syncJob`. A job can report new statuses such as `RETRY_SCHEDULED`, so older SDK builds that
+validate the status strictly need upgrading. See
+[integrations/sync-engine.md](integrations/sync-engine.md).
+
 ## 3. People and the CLI
 
 ```ts

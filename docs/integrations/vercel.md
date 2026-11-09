@@ -11,8 +11,9 @@ Related: [docker.md](docker.md), [cloud-runtime.md](cloud-runtime.md),
 - **It copies values out of EnvVault.** In Vercel they are outside EnvVault's
   encryption, access control and audit: Vercel, everyone with access to the
   Vercel project, and every deployment can read them.
-- **Manual only.** Nothing is synchronised automatically, on a schedule or
-  when a value changes. Each run is previewed and confirmed by a person.
+- **Manual by default.** Nothing is synchronised automatically unless someone
+  adds an [automation rule](automation.md) and turns it on. A manual run is
+  previewed and confirmed by a person.
 - **Only what EnvVault manages.** EnvVault records the Vercel variables it
   created (or was told to overwrite). It never changes or removes anything
   else in the Vercel project.
@@ -68,10 +69,14 @@ variable per request and records the outcome of each. A run ends as:
 
 - **SUCCEEDED**: every planned change was made;
 - **PARTIAL**: some were made, some failed or were not attempted;
+- **RETRY_SCHEDULED**: stopped on a rate limit or outage; it continues by itself;
 - **FAILED**: nothing was made.
 
+Runs are durable jobs. [sync-engine.md](sync-engine.md) covers queueing, retries and
+what happens after a crash.
+
 The result names every key with `written`, `removed`, `unchanged`, `skipped`,
-`failed` (with an error code) or `not_attempted`. Successful writes are
+`failed` (with an error code), `not_attempted` or `uncertain`. Successful writes are
 recorded immediately, so the next preview shows only what is still missing,
 and retrying is safe. A run stops at a rate limit (the result says when to
 retry), an outage, or a refused token; a single rejected variable does not
@@ -80,7 +85,7 @@ outage; creates are not, because an unanswered create may have succeeded (the
 next preview then shows it as unmanaged).
 
 Only one run per mapping at a time (`SYNC_IN_PROGRESS`). A run abandoned by a
-crashed API is released after 15 minutes.
+crashed worker is recovered once its two minute lease expires.
 
 ## 4. Permissions
 

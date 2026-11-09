@@ -218,3 +218,50 @@ export function decide(
     }
   });
 }
+
+/** What a job was confirmed against, stored on the job. Keys and ids, never values. */
+export interface SnapshotItem {
+  key: string;
+  action: SyncAction;
+  versionId: string | null;
+  providerUpdatedAt: number | null;
+}
+
+export function snapshotOf(items: PlannedItem[]): SnapshotItem[] {
+  return items.map((i) => ({
+    key: i.key,
+    action: i.action,
+    versionId: i.versionId,
+    providerUpdatedAt: i.providerUpdatedAt,
+  }));
+}
+
+/**
+ * Decisions for a resumed or retried run, whose plan legitimately differs from
+ * the confirmed one because of EnvVault's own earlier writes. Returns null when
+ * the source moved (a new key or version nobody confirmed). A provider conflict
+ * is only overwritten if it is the same conflict that was confirmed: one that
+ * appeared since, including a write left in doubt by a crash, is left alone.
+ */
+export function decideResumed(
+  snapshot: SnapshotItem[],
+  items: PlannedItem[],
+  options: { overwrite: boolean; removeManaged: boolean },
+): SyncDecision[] | null {
+  const confirmed = new Map(snapshot.map((s) => [s.key, s]));
+  const decisions: SyncDecision[] = [];
+  for (const item of items) {
+    const before = confirmed.get(item.key);
+    if (before?.versionId !== item.versionId) return null;
+    const sameConflict =
+      item.action === 'conflict' &&
+      before.action === 'conflict' &&
+      before.providerUpdatedAt === item.providerUpdatedAt;
+    if (item.action === 'conflict' && !sameConflict) {
+      decisions.push({ item, operation: 'none' });
+      continue;
+    }
+    decisions.push(...decide([item], options));
+  }
+  return decisions;
+}

@@ -398,3 +398,87 @@ describe('trust binding management', () => {
     ]);
   });
 });
+
+describe('integration automation', () => {
+  const WS = '01a00000-0000-7000-8000-000000000001';
+  const PROJECT = '01a00000-0000-7000-8000-000000000002';
+  const JOB = '01a00000-0000-7000-8000-000000000003';
+  const job = {
+    id: JOB,
+    integrationId: WS,
+    mappingId: null,
+    environmentId: PROJECT,
+    status: 'DEAD_LETTERED',
+    trigger: 'SCHEDULED',
+    reason: null,
+    rule: null,
+    retryOfJobId: null,
+    attempt: 5,
+    maxAttempts: 5,
+    scheduledAt: '2026-01-01T00:00:00.000Z',
+    cancelRequested: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    startedAt: null,
+    finishedAt: null,
+    errorCode: 'PROVIDER_UNAVAILABLE',
+    errorMessage: null,
+    retryAfterSeconds: null,
+    counts: {},
+    items: [],
+    requestedBy: null,
+    redeployRequired: false,
+  };
+
+  it('reads jobs with filters and retries through the job route', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>((url) =>
+      Promise.resolve(
+        (url as string).includes('/retry')
+          ? json(202, job)
+          : json(200, { items: [job], page: 1, pageSize: 20, total: 1 }),
+      ),
+    );
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    const page = await client.listSyncJobs(WS, PROJECT, { status: 'DEAD_LETTERED', pageSize: 20 });
+    expect(page.items[0]?.status).toBe('DEAD_LETTERED');
+    expect(fetch.mock.calls[0]?.[0]).toContain('status=DEAD_LETTERED');
+    await client.retrySyncJob(WS, PROJECT, JOB);
+    expect(fetch.mock.calls[1]?.[0]).toContain(`/integrations/jobs/${JOB}/retry`);
+    expect(fetch.mock.calls[1]?.[1]?.method).toBe('POST');
+  });
+
+  it('never repeats a job creation on its own', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(rateLimited('0')));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    await expect(
+      client.createSyncJob(WS, PROJECT, JOB, JOB, { planHash: 'a'.repeat(64) }),
+    ).rejects.toBeInstanceOf(EnvVaultApiError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads notifications and marks them read', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>((_url, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? json(204, undefined)
+          : json(200, { items: [], page: 1, pageSize: 20, total: 0, unread: 0 }),
+      ),
+    );
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    expect((await client.notifications({ unreadOnly: true })).unread).toBe(0);
+    expect(fetch.mock.calls[0]?.[0]).toContain('unreadOnly=true');
+    await client.markAllNotificationsRead();
+    expect(fetch.mock.calls[1]?.[0]).toContain('/notifications/read-all');
+  });
+});

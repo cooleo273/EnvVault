@@ -2,34 +2,39 @@
 /// Provider credentials, when needed, are envelope-encrypted; prefer
 /// app installations / federation that need no stored credential.
 model IntegrationConnection {
-  id                         String               @id @default(uuid(7)) @db.Uuid
-  workspaceId                String               @map("workspace_id") @db.Uuid
-  projectId                  String?              @map("project_id") @db.Uuid
+  id                         String                  @id @default(uuid(7)) @db.Uuid
+  workspaceId                String                  @map("workspace_id") @db.Uuid
+  projectId                  String?                 @map("project_id") @db.Uuid
   provider                   IntegrationProvider
-  name                       String               @db.VarChar(100)
-  status                     IntegrationStatus    @default(ACTIVE)
+  name                       String                  @db.VarChar(100)
+  status                     IntegrationStatus       @default(ACTIVE)
   /// Non-secret provider settings (repository, region, ...).
-  config                     Json                 @default("{}") @db.JsonB
+  config                     Json                    @default("{}") @db.JsonB
   /// External account/installation identifier (non-secret).
-  externalAccountId          String?              @map("external_account_id") @db.VarChar(255)
-  credentialCiphertext       Bytes?               @map("credential_ciphertext")
-  credentialIv               Bytes?               @map("credential_iv")
-  credentialAuthTag          Bytes?               @map("credential_auth_tag")
-  credentialEncryptedDataKey Bytes?               @map("credential_encrypted_data_key")
-  credentialAlgorithm        EncryptionAlgorithm? @map("credential_algorithm")
-  credentialEnvelopeVersion  Int?                 @map("credential_envelope_version")
+  externalAccountId          String?                 @map("external_account_id") @db.VarChar(255)
+  credentialCiphertext       Bytes?                  @map("credential_ciphertext")
+  credentialIv               Bytes?                  @map("credential_iv")
+  credentialAuthTag          Bytes?                  @map("credential_auth_tag")
+  credentialEncryptedDataKey Bytes?                  @map("credential_encrypted_data_key")
+  credentialAlgorithm        EncryptionAlgorithm?    @map("credential_algorithm")
+  credentialEnvelopeVersion  Int?                    @map("credential_envelope_version")
   /// Provider key version that wrapped the credential data key (like secret_versions.kms_key_version).
-  credentialKmsKeyVersion    Int?                 @map("credential_kms_key_version")
-  encryptionKeyId            String?              @map("encryption_key_id") @db.Uuid
-  createdById                String?              @map("created_by_id") @db.Uuid
-  lastSyncedAt               DateTime?            @map("last_synced_at") @db.Timestamptz(3)
+  credentialKmsKeyVersion    Int?                    @map("credential_kms_key_version")
+  encryptionKeyId            String?                 @map("encryption_key_id") @db.Uuid
+  createdById                String?                 @map("created_by_id") @db.Uuid
+  lastSyncedAt               DateTime?               @map("last_synced_at") @db.Timestamptz(3)
   /// Last provider check (token valid, account reachable) and its sanitised error code.
-  lastCheckedAt              DateTime?            @map("last_checked_at") @db.Timestamptz(3)
-  lastErrorCode              String?              @map("last_error_code") @db.VarChar(64)
+  lastCheckedAt              DateTime?               @map("last_checked_at") @db.Timestamptz(3)
+  lastErrorCode              String?                 @map("last_error_code") @db.VarChar(64)
+  /// Result of the last provider check. UNKNOWN until one has run: a stored token proves nothing.
+  healthStatus               IntegrationHealthStatus @default(UNKNOWN) @map("health_status")
+  /// Failed checks in a row; lengthens the wait before the next scheduled check.
+  healthFailures             Int                     @default(0) @map("health_failures")
+  nextHealthCheckAt          DateTime?               @map("next_health_check_at") @db.Timestamptz(3)
   /// Disconnected: the credential is erased; the row stays for sync history.
-  disconnectedAt             DateTime?            @map("disconnected_at") @db.Timestamptz(3)
-  createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt                  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  disconnectedAt             DateTime?               @map("disconnected_at") @db.Timestamptz(3)
+  createdAt                  DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace        Workspace                       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   project          Project?                        @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, map: "integration_connections_project_fkey")
@@ -38,16 +43,22 @@ model IntegrationConnection {
   syncJobs         IntegrationSyncJob[]
   rotationPolicies SecretRotationPolicy[]
   mappings         IntegrationEnvironmentMapping[]
+  automationRules  IntegrationAutomationRule[]
+  approvals        IntegrationApproval[]
+  healthChecks     IntegrationHealthCheck[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, projectId, id], map: "integration_connections_workspace_project_id_key")
   @@unique([workspaceId, provider, name])
   @@index([projectId])
   @@index([encryptionKeyId])
+  @@index([nextHealthCheckAt])
   @@map("integration_connections")
 }
 
-/// One synchronisation run pushing an environment's configuration to an integration.
+/// One synchronisation pushing an environment's configuration to an integration.
+/// PostgreSQL holds the durable state; a trigger enforces the status transitions
+/// in packages/shared/src/domain/sync-job.ts.
 model IntegrationSyncJob {
   id                      String        @id @default(uuid(7)) @db.Uuid
   workspaceId             String        @map("workspace_id") @db.Uuid
@@ -66,8 +77,27 @@ model IntegrationSyncJob {
   /// The mapping this run synchronised (null for runs before Phase 5B).
   mappingId               String?       @map("mapping_id") @db.Uuid
   requestedById           String?       @map("requested_by_id") @db.Uuid
-  /// Hash of the previewed plan the run was confirmed against.
+  /// Hash of the plan the run was confirmed or approved against. Null until a worker plans
+  /// a run started by automation.
   planHash                String?       @map("plan_hash") @db.VarChar(64)
+  /// Per key plan the first attempt worked from, so later attempts can tell EnvVault's own
+  /// writes from changes nobody confirmed. Keys, versions and provider ids, never values.
+  planSnapshot            Json          @default("[]") @map("plan_snapshot") @db.JsonB
+  /// Unique per workspace; stops a rule slot, a retry or a repeated request running twice.
+  idempotencyKey          String?       @map("idempotency_key") @db.VarChar(128)
+  /// The automation rule that started this job.
+  ruleId                  String?       @map("rule_id") @db.Uuid
+  /// The finished job this one retries.
+  retryOfJobId            String?       @map("retry_of_job_id") @db.Uuid
+  reason                  String?       @db.VarChar(200)
+  overwrite               Boolean       @default(false)
+  removeManaged           Boolean       @default(false) @map("remove_managed")
+  maxAttempts             Int           @default(5) @map("max_attempts")
+  /// The worker holding the job; every write it makes is conditional on this and the lease.
+  leaseOwner              String?       @map("lease_owner") @db.VarChar(64)
+  leaseExpiresAt          DateTime?     @map("lease_expires_at") @db.Timestamptz(3)
+  heartbeatAt             DateTime?     @map("heartbeat_at") @db.Timestamptz(3)
+  cancelRequestedAt       DateTime?     @map("cancel_requested_at") @db.Timestamptz(3)
   /// Per variable outcomes and counts: key names, actions and error codes, never values.
   summary                 Json          @default("{}") @db.JsonB
   createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -77,10 +107,22 @@ model IntegrationSyncJob {
   environment           Environment                    @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "integration_sync_jobs_environment_fkey")
   mapping               IntegrationEnvironmentMapping? @relation(fields: [mappingId], references: [id], onDelete: SetNull, map: "integration_sync_jobs_mapping_fkey")
   requestedBy           User?                          @relation("IntegrationSyncJobRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  rule                  IntegrationAutomationRule?     @relation("AutomationRuleJobs", fields: [ruleId], references: [id], onDelete: SetNull, map: "integration_sync_jobs_rule_fkey")
+  retryOf               IntegrationSyncJob?            @relation("SyncJobRetries", fields: [retryOfJobId], references: [id], onDelete: SetNull, map: "integration_sync_jobs_retry_of_fkey")
+  retries               IntegrationSyncJob[]           @relation("SyncJobRetries")
+  attempts              IntegrationSyncAttempt[]
+  approval              IntegrationApproval?
 
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
   @@index([integrationConnectionId, createdAt])
   @@index([environmentId])
   @@index([status, scheduledAt])
+  @@index([workspaceId, projectId, createdAt])
+  @@index([ruleId])
+  @@index([retryOfJobId])
+  @@index([mappingId])
+  @@index([requestedById])
   @@map("integration_sync_jobs")
 }
 
@@ -101,6 +143,9 @@ model IntegrationEnvironmentMapping {
   customEnvironmentSlug   String?           @map("custom_environment_slug") @db.VarChar(100)
   createdById             String?           @map("created_by_id") @db.Uuid
   lastSyncedAt            DateTime?         @map("last_synced_at") @db.Timestamptz(3)
+  /// Last drift report: counts by kind, never values.
+  lastDriftCheckedAt      DateTime?         @map("last_drift_checked_at") @db.Timestamptz(3)
+  driftSummary            Json              @default("{}") @map("drift_summary") @db.JsonB
   createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -109,8 +154,10 @@ model IntegrationEnvironmentMapping {
   createdBy             User?                        @relation("IntegrationMappingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   managedVariables      IntegrationManagedVariable[]
   syncJobs              IntegrationSyncJob[]
+  automationRules       IntegrationAutomationRule[]
 
   @@unique([workspaceId, id])
+  @@unique([workspaceId, integrationConnectionId, id], map: "integration_mappings_connection_id_key")
   @@index([integrationConnectionId])
   @@index([environmentId])
   @@map("integration_environment_mappings")
@@ -140,6 +187,160 @@ model IntegrationManagedVariable {
   @@map("integration_managed_variables")
 }
 
+/// One worker's turn at a job. A job's history is its attempts: what ran where, how
+/// it ended, and any write left in doubt.
+model IntegrationSyncAttempt {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  workspaceId  String            @map("workspace_id") @db.Uuid
+  syncJobId    String            @map("sync_job_id") @db.Uuid
+  number       Int
+  workerId     String            @map("worker_id") @db.VarChar(64)
+  status       SyncAttemptStatus @default(RUNNING)
+  /// Set just before a provider write and cleared once it is recorded. Still set after a
+  /// crash, it names the one key whose outcome is unknown.
+  inFlightKey  String?           @map("in_flight_key") @db.VarChar(256)
+  errorCode    String?           @map("error_code") @db.VarChar(64)
+  errorMessage String?           @map("error_message") @db.VarChar(1000)
+  counts       Json              @default("{}") @db.JsonB
+  startedAt    DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime?         @map("finished_at") @db.Timestamptz(3)
+
+  syncJob IntegrationSyncJob @relation(fields: [workspaceId, syncJobId], references: [workspaceId, id], onDelete: Cascade, map: "integration_sync_attempts_job_fkey")
+
+  @@unique([syncJobId, number])
+  @@index([workspaceId])
+  @@map("integration_sync_attempts")
+}
+
+/// Opt in automation over one integration. A rule never widens access: each run is
+/// authorized as its creator at that moment, and protected targets need approval unless
+/// a separately approved policy covers this exact rule (`policyHash`).
+model IntegrationAutomationRule {
+  id                      String                  @id @default(uuid(7)) @db.Uuid
+  workspaceId             String                  @map("workspace_id") @db.Uuid
+  projectId               String                  @map("project_id") @db.Uuid
+  integrationConnectionId String                  @map("integration_connection_id") @db.Uuid
+  /// Source environment and target. Null only for connection health checks.
+  mappingId               String?                 @map("mapping_id") @db.Uuid
+  name                    String                  @db.VarChar(100)
+  trigger                 AutomationTrigger
+  enabled                 Boolean                 @default(false)
+  intervalMinutes         Int?                    @map("interval_minutes")
+  failurePolicy           AutomationFailurePolicy @default(PAUSE_RULE) @map("failure_policy")
+  consecutiveFailures     Int                     @default(0) @map("consecutive_failures")
+  pausedAt                DateTime?               @map("paused_at") @db.Timestamptz(3)
+  pausedReason            String?                 @map("paused_reason") @db.VarChar(64)
+  lastEvaluatedAt         DateTime?               @map("last_evaluated_at") @db.Timestamptz(3)
+  nextEvaluationAt        DateTime?               @map("next_evaluation_at") @db.Timestamptz(3)
+  lastJobId               String?                 @map("last_job_id") @db.Uuid
+  /// Hash of what the policy approved. Any change to the rule clears the approval.
+  policyHash              String?                 @map("policy_hash") @db.VarChar(64)
+  policyApprovedById      String?                 @map("policy_approved_by_id") @db.Uuid
+  policyApprovedAt        DateTime?               @map("policy_approved_at") @db.Timestamptz(3)
+  policyExpiresAt         DateTime?               @map("policy_expires_at") @db.Timestamptz(3)
+  createdById             String?                 @map("created_by_id") @db.Uuid
+  updatedById             String?                 @map("updated_by_id") @db.Uuid
+  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  integrationConnection IntegrationConnection          @relation(fields: [workspaceId, projectId, integrationConnectionId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "integration_rules_connection_fkey")
+  mapping               IntegrationEnvironmentMapping? @relation(fields: [workspaceId, integrationConnectionId, mappingId], references: [workspaceId, integrationConnectionId, id], onDelete: Cascade, map: "integration_rules_mapping_fkey")
+  createdBy             User?                          @relation("AutomationRuleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy             User?                          @relation("AutomationRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  policyApprovedBy      User?                          @relation("AutomationRulePolicyApprovedBy", fields: [policyApprovedById], references: [id], onDelete: SetNull)
+  jobs                  IntegrationSyncJob[]           @relation("AutomationRuleJobs")
+  approvals             IntegrationApproval[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, projectId, name])
+  @@index([enabled, nextEvaluationAt])
+  @@index([integrationConnectionId])
+  @@index([mappingId])
+  @@index([createdById])
+  @@index([updatedById])
+  @@index([policyApprovedById])
+  @@map("integration_automation_rules")
+}
+
+/// The gate in front of a sensitive run or policy, bound to one integration, target and
+/// plan. Broader change management stays in `ChangeRequest` for Phase 6.
+model IntegrationApproval {
+  id                      String                    @id @default(uuid(7)) @db.Uuid
+  workspaceId             String                    @map("workspace_id") @db.Uuid
+  projectId               String                    @map("project_id") @db.Uuid
+  integrationConnectionId String                    @map("integration_connection_id") @db.Uuid
+  environmentId           String                    @map("environment_id") @db.Uuid
+  mappingId               String?                   @map("mapping_id") @db.Uuid
+  kind                    IntegrationApprovalKind
+  status                  IntegrationApprovalStatus @default(PENDING)
+  syncJobId               String?                   @unique @map("sync_job_id") @db.Uuid
+  ruleId                  String?                   @map("rule_id") @db.Uuid
+  /// Plan hash for a run, policy hash for a policy.
+  subjectHash             String?                   @map("subject_hash") @db.VarChar(64)
+  target                  String?                   @db.VarChar(120)
+  /// Change counts and key names for the reviewer. Never values.
+  summary                 Json                      @default("{}") @db.JsonB
+  requiredApprovals       Int                       @default(1) @map("required_approvals")
+  requestedById           String?                   @map("requested_by_id") @db.Uuid
+  expiresAt               DateTime                  @map("expires_at") @db.Timestamptz(3)
+  decidedAt               DateTime?                 @map("decided_at") @db.Timestamptz(3)
+  createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  integrationConnection IntegrationConnection         @relation(fields: [workspaceId, projectId, integrationConnectionId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "integration_approvals_connection_fkey")
+  environment           Environment                   @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "integration_approvals_environment_fkey")
+  syncJob               IntegrationSyncJob?           @relation(fields: [syncJobId], references: [id], onDelete: Cascade, map: "integration_approvals_job_fkey")
+  rule                  IntegrationAutomationRule?    @relation(fields: [ruleId], references: [id], onDelete: Cascade, map: "integration_approvals_rule_fkey")
+  requestedBy           User?                         @relation("IntegrationApprovalRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  decisions             IntegrationApprovalDecision[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, projectId, status])
+  @@index([status, expiresAt])
+  @@index([integrationConnectionId])
+  @@index([environmentId])
+  @@index([ruleId])
+  @@index([requestedById])
+  @@map("integration_approvals")
+}
+
+/// A reviewer's decision. A trigger refuses the approval's own requester.
+model IntegrationApprovalDecision {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  workspaceId String           @map("workspace_id") @db.Uuid
+  approvalId  String           @map("approval_id") @db.Uuid
+  reviewerId  String           @map("reviewer_id") @db.Uuid
+  decision    ApprovalDecision
+  comment     String?          @db.VarChar(500)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  approval IntegrationApproval @relation(fields: [workspaceId, approvalId], references: [workspaceId, id], onDelete: Cascade, map: "integration_approval_decisions_approval_fkey")
+  reviewer User                @relation(fields: [reviewerId], references: [id], onDelete: NoAction)
+
+  @@unique([approvalId, reviewerId])
+  @@index([reviewerId])
+  @@map("integration_approval_decisions")
+}
+
+/// Provider check results, sanitised. Pruned by the retention sweep.
+model IntegrationHealthCheck {
+  id                      String                  @id @default(uuid(7)) @db.Uuid
+  workspaceId             String                  @map("workspace_id") @db.Uuid
+  integrationConnectionId String                  @map("integration_connection_id") @db.Uuid
+  status                  IntegrationHealthStatus
+  errorCode               String?                 @map("error_code") @db.VarChar(64)
+  latencyMs               Int?                    @map("latency_ms")
+  /// manual, scheduled or rule.
+  trigger                 String                  @db.VarChar(16)
+  checkedAt               DateTime                @default(now()) @map("checked_at") @db.Timestamptz(3)
+
+  integrationConnection IntegrationConnection @relation(fields: [workspaceId, integrationConnectionId], references: [workspaceId, id], onDelete: Cascade, map: "integration_health_checks_connection_fkey")
+
+  @@index([integrationConnectionId, checkedAt(sort: Desc)])
+  @@index([checkedAt])
+  @@map("integration_health_checks")
+}
+
 /// In-app notification for a user, optionally within a workspace context.
 model Notification {
   id          String    @id @default(uuid(7)) @db.Uuid
@@ -151,13 +352,31 @@ model Notification {
   body        String?   @db.VarChar(2000)
   /// Non-sensitive payload (identifiers, links). Never secret values.
   data        Json      @default("{}") @db.JsonB
+  /// One notification per key and recipient, so a failing job cannot flood anyone.
+  dedupeKey   String?   @map("dedupe_key") @db.VarChar(200)
   readAt      DateTime? @map("read_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   recipient User       @relation(fields: [recipientId], references: [id], onDelete: Cascade)
   workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  @@unique([recipientId, dedupeKey])
   @@index([recipientId, readAt, createdAt])
   @@index([workspaceId])
+  @@index([createdAt])
   @@map("notifications")
+}
+
+/// A person's choice per notification category. A missing row means on.
+model NotificationPreference {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  category  String   @db.VarChar(50)
+  inApp     Boolean  @default(true) @map("in_app")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+  @@map("notification_preferences")
 }

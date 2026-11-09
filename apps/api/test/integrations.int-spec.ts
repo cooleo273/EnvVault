@@ -425,14 +425,11 @@ describe('Vercel synchronisation', () => {
     });
     expect(errorCode(unconfirmed.body)).toBe('SYNC_CONFIRMATION_REQUIRED');
     expect(vercel.variables('prj_web')).toHaveLength(0);
-    const done = syncJobSchema.parse(
+    const waiting = syncJobSchema.parse(
       (await sync(w, path, { confirmProtected: true, confirmProduction: true })).body,
     );
-    expect(done.status).toBe('SUCCEEDED');
-    expect(vercel.variables('prj_web')[0]).toMatchObject({
-      value: PROD_VALUE,
-      target: ['production'],
-    });
+    expect(waiting.status).toBe('AWAITING_APPROVAL');
+    expect(vercel.variables('prj_web')).toHaveLength(0);
   });
 
   it('cannot reach a protected environment without a direct grant there', async () => {
@@ -485,7 +482,7 @@ describe('Vercel synchronisation', () => {
     vercel.rateLimitAfterWrites = 1;
     const job = syncJobSchema.parse((await sync(w, path)).body);
     expect(job).toMatchObject({
-      status: 'PARTIAL',
+      status: 'RETRY_SCHEDULED',
       errorCode: 'PROVIDER_RATE_LIMITED',
       retryAfterSeconds: 42,
     });

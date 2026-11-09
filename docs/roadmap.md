@@ -18,6 +18,7 @@ tested on a branch; nothing here is production ready (see
 | 4C    | Public API conventions, TypeScript and Python SDKs, developer docs       | Completed (on main)          |
 | 5A    | GitHub Actions OIDC federation and the EnvVault action                   | Completed (on main, eba51e6) |
 | 5B    | Vercel, Docker and cloud runtime integrations                            | Completed (on main, 41cf480) |
+| 5C    | Integration control center, automation, monitoring, notifications        | Implemented (on branch)      |
 | 5     | Further deployment integrations (hosting platforms, cloud stores)        | Planned                      |
 | 6     | Approvals and collaboration                                              | Planned                      |
 | 7     | Monitoring and rotation                                                  | Planned                      |
@@ -129,12 +130,44 @@ Not in 5B:
 - Other providers (Netlify, AWS Secrets Manager, Kubernetes).
 - Validation against live Vercel or a Docker daemon (manual steps documented).
 
+## Phase 5C (implemented)
+
+On `phase-5c/integration-automation`:
+
+Verification and remaining operator acceptance tasks:
+[Phase 5C report](integrations/phase-5c-verification.md).
+
+- Durable sync engine: PostgreSQL jobs and attempts, leases, recovery after crashes, bounded
+  concurrency, retries with backoff, dead lettering, enforced state transitions.
+- Automation rules (manual, schedule, secret update, drift check, connection check), off by
+  default, authorized as their creator on every run.
+- Approval gate bound to one plan or policy, with separation of duties in the API and the
+  database, expiry, and revalidation at execution.
+- Provider capability metadata, connection health with backoff, and drift reports that never
+  claim a value matched.
+- In app notifications with deduplication and preferences.
+- Integrations dashboard, job history, rule editor, approvals and notifications pages.
+- Key retirement now refuses versions stored integration tokens use.
+- Protected sources and Production targets require independent review for manual
+  synchronisation and retries. Approved policies apply only to automation.
+- Worker concurrency remains bounded when Redis signals and polling overlap.
+- Real Redis signaling and Docker container and Compose secret delivery tests.
+- Docs: [integrations/sync-engine.md](integrations/sync-engine.md),
+  [integrations/automation.md](integrations/automation.md),
+  [integrations/monitoring.md](integrations/monitoring.md),
+  [integrations/notifications.md](integrations/notifications.md).
+
+Not in 5C:
+
+- Validation against live Vercel or separate worker hosts.
+- Email delivery, calendar schedules, webhooks, other providers.
+- Rewrapping integration tokens during key rotation (replacing the token works).
+- Change request workflows (Phase 6).
+
 ## Later phases
 
 The outlines below are placeholders until each phase is specified.
 
-- **5C, next.** To be specified (for example more providers or scheduled
-  synchronisation).
 - **5, Further deployment integrations.** Delivering configuration to hosting and
   deployment platforms with machine identities.
 - **6, Approvals and collaboration.** Enforcing the change request and

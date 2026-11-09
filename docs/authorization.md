@@ -306,3 +306,37 @@ export, with the export rules (direct grants on protected environments). Refusal
 are audited as `integration.sync_refused`. Protected environments and Vercel
 Production also need an explicit confirmation in the request. See
 [integrations/vercel.md](integrations/vercel.md).
+
+## 13. Phase 5C: integration automation
+
+No new permissions and no catalog changes. Who can do what:
+
+| Action                                 | Requires                                                                                     |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| View summary, jobs, attempts, health   | `integration:read`                                                                           |
+| Drift report (reconciliation preview)  | `integration:read` and `secret:list` on the environment                                      |
+| Queue a job, retry a job               | `integration:manage`, a recent step up, `secret:read` and `secret:export` on the environment |
+| Cancel a job, delete a rule            | `integration:manage`                                                                         |
+| Create a rule, run it now              | `integration:manage`, a recent step up, and the access a run needs                           |
+| Edit a rule, request a policy          | `integration:manage` and a recent step up                                                    |
+| View approvals                         | `integration:read`, or `change_request:review` on that approval's environment                |
+| Approve                                | `change_request:review` on the environment and a recent step up; not the requester           |
+| Deny                                   | `change_request:review` on the environment; not the requester                                |
+| Withdraw an approval                   | `integration:manage`                                                                         |
+| Read own notifications and preferences | Signed in                                                                                    |
+
+Machine tokens are refused on all of these, like the rest of the integrations API.
+
+Background runs have no session, so they cannot rely on the request guard. A worker reads
+the initiator's membership, project role and grants from the database on every attempt and
+again before every batch, using the same `evaluateProjectAccess` and
+`evaluateEnvironmentPermissions` as the guard. Rules act as their creator, and audit events
+for rule runs have a SYSTEM actor with the rule id, while reads of values stay attributed to
+the creator. Step up cannot apply to a background run: it is taken when the job is created,
+and for rules when the rule is created or edited.
+
+Approval rules are in [integrations/automation.md](integrations/automation.md#3-protected-targets).
+Reusing `change_request:review` keeps one reviewer role: Environment Approver grants it on one
+environment, and Phase 6 can build on it. Project Admins hold it too, so on a protected
+environment another Project Admin can approve; separation comes from the requester check, which
+the database enforces as well.

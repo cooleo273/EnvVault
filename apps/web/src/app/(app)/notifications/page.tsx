@@ -1,16 +1,17 @@
-import { Bell } from 'lucide-react';
 import type { Metadata } from 'next';
-import { ModulePlaceholder } from '@/components/layout/module-placeholder';
+import { NotificationsView } from '@/features/notifications/notifications-view';
+import { withApi } from '@/lib/api/server-api';
+import { handleApiFailure } from '@/lib/workspaces/server';
 
 export const metadata: Metadata = { title: 'Notifications' };
 
-export default function Page() {
-  return (
-    <ModulePlaceholder
-      title="Notifications"
-      description="Invitations, approval requests and rotation reminders."
-      icon={Bell}
-      upcoming="Notifications will appear once workspaces, change approvals and rotation policies are active."
-    />
-  );
+export default async function Page() {
+  const { list, preferences } = await withApi(async (api) => {
+    const [found, prefs] = await Promise.all([
+      api.notifications({ pageSize: 50 }),
+      api.notificationPreferences(),
+    ]);
+    return { list: found, preferences: prefs.items };
+  }).catch((error: unknown) => handleApiFailure(error, '/notifications'));
+  return <NotificationsView list={list} preferences={preferences} />;
 }

@@ -136,6 +136,12 @@ export const envSchema = z
     AUDIT_SEAL_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
     /** Seconds between polls for queued maintenance jobs (retention); 0 turns the worker off. */
     MAINTENANCE_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(15),
+    /** Seconds between integration worker passes; 0 turns the worker and scheduler off. */
+    INTEGRATION_WORKER_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(5),
+    /** Sync jobs one instance runs at a time. */
+    INTEGRATION_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+    /** Minutes between scheduled connection checks; 0 turns them off. Failures back off from this. */
+    INTEGRATION_HEALTH_CHECK_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
 
     /*
      * Bulk secret operations (docs/secrets.md). Each limit may be lowered,

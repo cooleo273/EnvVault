@@ -130,7 +130,7 @@ describe('deployment integration constraints', () => {
       environmentId: t.developmentId,
       mappingId: created.id,
       trigger: 'MANUAL' as const,
-      status: 'RUNNING' as const,
+      status: 'QUEUED' as const,
       startedAt: new Date(),
     };
     await db.integrationSyncJob.create({ data: job });

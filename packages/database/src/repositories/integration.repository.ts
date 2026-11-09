@@ -1,5 +1,9 @@
 import type { DbClient } from '../client.js';
-import type { IntegrationTarget, Prisma, SyncJobStatus } from '../generated/prisma/client.js';
+import type {
+  IntegrationHealthStatus,
+  IntegrationTarget,
+  Prisma,
+} from '../generated/prisma/client.js';
 import type { ProjectScope } from '../scope.js';
 import type { UserRef } from './machine-identity.repository.js';
 
@@ -17,6 +21,9 @@ const connectionSelect = {
   lastSyncedAt: true,
   lastCheckedAt: true,
   lastErrorCode: true,
+  healthStatus: true,
+  healthFailures: true,
+  nextHealthCheckAt: true,
   disconnectedAt: true,
   createdAt: true,
   createdBy: userRef,
@@ -35,6 +42,9 @@ export interface IntegrationConnectionRecord {
   lastSyncedAt: Date | null;
   lastCheckedAt: Date | null;
   lastErrorCode: string | null;
+  healthStatus: IntegrationHealthStatus;
+  healthFailures: number;
+  nextHealthCheckAt: Date | null;
   disconnectedAt: Date | null;
   createdAt: Date;
   createdBy: UserRef | null;
@@ -73,23 +83,6 @@ export interface ManagedVariableRecord {
   secretVersionId: string | null;
 }
 
-const jobSelect = {
-  id: true,
-  mappingId: true,
-  environmentId: true,
-  status: true,
-  trigger: true,
-  startedAt: true,
-  finishedAt: true,
-  errorCode: true,
-  errorMessage: true,
-  summary: true,
-  createdAt: true,
-  requestedBy: userRef,
-} as const;
-
-export type SyncJobRecord = Prisma.IntegrationSyncJobGetPayload<{ select: typeof jobSelect }>;
-
 function toConnection(row: ConnectionRow): IntegrationConnectionRecord {
   const { credentialCiphertext, config, ...rest } = row;
   return {
@@ -103,8 +96,9 @@ function toConnection(row: ConnectionRow): IntegrationConnectionRecord {
 /**
  * Deployment integrations: provider connections (with their envelope
  * encrypted credential), environment mappings, the provider variables EnvVault
- * manages, and sync jobs. Everything is found through a project scope, so a
- * connection of another project or workspace is simply not found.
+ * manages, and connection health. Everything a request reaches goes through a
+ * project scope, so a connection of another project or workspace is simply not
+ * found. Jobs live in SyncJobRepository.
  */
 export class IntegrationRepository {
   constructor(private readonly db: DbClient) {}
@@ -254,6 +248,7 @@ export class IntegrationRepository {
       lastCheckedAt: Date;
       lastErrorCode: string | null;
       lastSyncedAt: Date;
+      healthStatus: IntegrationHealthStatus;
     }>,
   ): Promise<boolean> {
     const { config, ...rest } = patch;
@@ -280,6 +275,8 @@ export class IntegrationRepository {
       },
       data: {
         status: 'DISABLED',
+        healthStatus: 'DISABLED',
+        nextHealthCheckAt: null,
         disconnectedAt: now,
         credentialCiphertext: null,
         credentialIv: null,
@@ -443,95 +440,116 @@ export class IntegrationRepository {
     await this.db.integrationManagedVariable.deleteMany({ where: { mappingId, key } });
   }
 
-  /* ------------------------------------------------------------------- jobs */
+  /* ----------------------------------------------------------------- health */
 
-  /** Jobs left running by a crashed process; they would otherwise block the mapping forever. */
-  async failStaleJobs(mappingId: string, before: Date, now: Date): Promise<void> {
-    await this.db.integrationSyncJob.updateMany({
-      where: { mappingId, status: { in: ['QUEUED', 'RUNNING'] }, createdAt: { lt: before } },
-      data: {
-        status: 'FAILED',
-        startedAt: now,
-        finishedAt: now,
-        errorCode: 'STALE',
-        errorMessage: 'The synchronisation did not finish and was abandoned',
-      },
-    });
-  }
-
-  /** Throws a unique violation (`integration_sync_jobs_active_key`) while another runs. */
-  async startJob(input: {
-    workspaceId: string;
-    projectId: string;
-    connectionId: string;
-    environmentId: string;
-    mappingId: string;
-    requestedById: string;
-    planHash: string;
-    now: Date;
-  }): Promise<string> {
-    const row = await this.db.integrationSyncJob.create({
-      data: {
-        workspaceId: input.workspaceId,
-        projectId: input.projectId,
-        integrationConnectionId: input.connectionId,
-        environmentId: input.environmentId,
-        mappingId: input.mappingId,
-        requestedById: input.requestedById,
-        planHash: input.planHash,
-        status: 'RUNNING',
-        trigger: 'MANUAL',
-        attempt: 1,
-        startedAt: input.now,
-      },
-      select: { id: true },
-    });
-    return row.id;
-  }
-
-  async finishJob(
+  async recordHealth(
+    scope: { workspaceId: string; projectId: string },
     id: string,
     input: {
-      status: SyncJobStatus;
-      summary: Record<string, unknown>;
+      status: IntegrationHealthStatus;
       errorCode: string | null;
-      errorMessage: string | null;
+      latencyMs: number | null;
+      trigger: 'manual' | 'scheduled' | 'rule';
+      failures: number;
+      nextCheckAt: Date | null;
+      connectionStatus?: 'ACTIVE' | 'ERROR';
       now: Date;
     },
   ): Promise<void> {
-    await this.db.integrationSyncJob.update({
-      where: { id },
+    await this.db.integrationConnection.updateMany({
+      where: {
+        id,
+        workspaceId: scope.workspaceId,
+        projectId: scope.projectId,
+        disconnectedAt: null,
+      },
       data: {
+        healthStatus: input.status,
+        healthFailures: input.failures,
+        nextHealthCheckAt: input.nextCheckAt,
+        lastCheckedAt: input.now,
+        lastErrorCode: input.errorCode,
+        ...(input.connectionStatus ? { status: input.connectionStatus } : {}),
+      },
+    });
+    await this.db.integrationHealthCheck.create({
+      data: {
+        workspaceId: scope.workspaceId,
+        integrationConnectionId: id,
         status: input.status,
-        summary: input.summary as Prisma.InputJsonValue,
         errorCode: input.errorCode,
-        errorMessage: input.errorMessage,
-        finishedAt: input.now,
+        latencyMs: input.latencyMs,
+        trigger: input.trigger,
+        checkedAt: input.now,
       },
     });
   }
 
-  async listJobs(
-    scope: ProjectScope,
-    connectionId: string,
-    limit: number,
-  ): Promise<SyncJobRecord[]> {
-    return this.db.integrationSyncJob.findMany({
-      where: {
-        workspaceId: scope.workspaceId,
-        projectId: scope.projectId,
-        integrationConnectionId: connectionId,
-      },
-      select: jobSelect,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  async healthHistory(connectionId: string, limit: number) {
+    return this.db.integrationHealthCheck.findMany({
+      where: { integrationConnectionId: connectionId },
+      orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }],
       take: limit,
     });
   }
 
-  async getJob(scope: ProjectScope, id: string): Promise<SyncJobRecord | null> {
-    return this.db.integrationSyncJob.findFirst({
-      where: { id, workspaceId: scope.workspaceId, projectId: scope.projectId },
-      select: jobSelect,
+  /** Connections whose scheduled check is due. Disabled ones are left alone. */
+  async dueForHealthCheck(now: Date, limit: number) {
+    return this.db.integrationConnection.findMany({
+      where: {
+        disconnectedAt: null,
+        projectId: { not: null },
+        status: { not: 'DISABLED' },
+        OR: [{ nextHealthCheckAt: null }, { nextHealthCheckAt: { lte: now } }],
+      },
+      select: { id: true, workspaceId: true, projectId: true },
+      orderBy: { nextHealthCheckAt: { sort: 'asc', nulls: 'first' } },
+      take: limit,
     });
+  }
+
+  /** Moves a claimed check forward first, so an instance crash cannot make it spin. */
+  async deferHealthCheck(id: string, previous: Date | null, next: Date): Promise<boolean> {
+    const result = await this.db.integrationConnection.updateMany({
+      where: { id, nextHealthCheckAt: previous },
+      data: { nextHealthCheckAt: next },
+    });
+    return result.count === 1;
+  }
+
+  async purgeHealthChecks(before: Date, limit: number): Promise<number> {
+    const rows = await this.db.integrationHealthCheck.findMany({
+      where: { checkedAt: { lt: before } },
+      select: { id: true },
+      orderBy: { checkedAt: 'asc' },
+      take: limit,
+    });
+    if (rows.length === 0) return 0;
+    const result = await this.db.integrationHealthCheck.deleteMany({
+      where: { id: { in: rows.map((r) => r.id) } },
+    });
+    return result.count;
+  }
+
+  /* ------------------------------------------------------------------ drift */
+
+  async recordDrift(
+    mappingId: string,
+    summary: Record<string, number | string>,
+    now: Date,
+  ): Promise<void> {
+    await this.db.integrationEnvironmentMapping.update({
+      where: { id: mappingId },
+      data: { lastDriftCheckedAt: now, driftSummary: summary },
+    });
+  }
+
+  /** A connection found by id alone, for background work that has no caller scope yet. */
+  async connectionScope(id: string): Promise<{ workspaceId: string; projectId: string } | null> {
+    const row = await this.db.integrationConnection.findUnique({
+      where: { id },
+      select: { workspaceId: true, projectId: true },
+    });
+    return row?.projectId ? { workspaceId: row.workspaceId, projectId: row.projectId } : null;
   }
 }

@@ -1,3 +1,4 @@
+import { HEALTH, utc } from './status';
 import { EnvVaultApiError } from '@envvault/sdk';
 import type { OidcTrustBinding } from '@envvault/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -152,5 +153,16 @@ describe('Vercel actions', () => {
       ).ok,
     ).toBe(false);
     expect((await vercel.runSyncAction(W, P, B, E, { planHash: 'not-a-hash' })).ok).toBe(false);
+  });
+});
+
+describe('integration status labels', () => {
+  it('states the timezone instead of leaving it to the reader', () => {
+    expect(utc('2026-11-01T09:30:00.000Z')).toBe('Nov 1, 2026, 9:30 AM UTC');
+    expect(utc(null)).toBe('Never');
+  });
+
+  it('never shows a provider that was not checked as healthy', () => {
+    expect(HEALTH.UNKNOWN).toMatchObject({ label: 'Not checked', tone: 'neutral' });
   });
 });

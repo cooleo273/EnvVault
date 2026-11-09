@@ -280,6 +280,29 @@ describe('retiring key versions', () => {
     await expect(retire(full, keyring.keyId)).rejects.toThrow('still use v1');
 
     await rewrap(ops(), { dryRun: false, batchSize: 10 });
+
+    // A stored Vercel token: rewrap leaves it alone, so it must block retirement.
+    const key = await h.db.encryptionKey.findFirstOrThrow();
+    const project = await h.db.project.findFirstOrThrow();
+    const token = await h.db.integrationConnection.create({
+      data: {
+        workspaceId: key.workspaceId,
+        projectId: project.id,
+        provider: 'VERCEL',
+        name: 'Token on v1',
+        credentialCiphertext: new Uint8Array(40),
+        credentialIv: new Uint8Array(12),
+        credentialAuthTag: new Uint8Array(16),
+        credentialEncryptedDataKey: new Uint8Array(61),
+        credentialAlgorithm: 'AES_256_GCM',
+        credentialEnvelopeVersion: 1,
+        credentialKmsKeyVersion: 1,
+        encryptionKeyId: key.id,
+      },
+    });
+    await expect(retire(full, keyring.keyId)).rejects.toThrow('1 integration tokens still use v1');
+    await h.db.integrationConnection.delete({ where: { id: token.id } });
+
     await expect(retire(onlyNew, keyring.keyId)).rejects.toThrow('does not hold v1');
     await expect(retire(full)).rejects.toThrow('--confirm');
     expect(await retire(full, keyring.keyId)).toBe(0);

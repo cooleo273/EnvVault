@@ -95,6 +95,7 @@ model Environment {
   accessPolicies         AccessPolicy[]
   changeRequests         ChangeRequest[]
   syncJobs               IntegrationSyncJob[]
+  integrationApprovals   IntegrationApproval[]
   integrationMappings    IntegrationEnvironmentMapping[]
   baseEnvironment        Environment?                    @relation("EnvironmentInheritance", fields: [workspaceId, projectId, baseEnvironmentId], references: [workspaceId, projectId, id], onDelete: NoAction, onUpdate: NoAction, map: "environments_base_environment_fkey")
   inheritingEnvironments Environment[]                   @relation("EnvironmentInheritance")

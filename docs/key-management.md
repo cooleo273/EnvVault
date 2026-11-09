@@ -126,7 +126,9 @@ a rerun continues where the last one stopped (rows on the active version are ski
 `encryption.rewrap_completed` or `encryption.rewrap_interrupted`, with counts and the ids of
 failed rows.
 
-**Retirement** refuses the active version, any version still referenced by a secret version,
+**Retirement** refuses the active version, any version still referenced by a secret version
+or by a stored integration token (rewrap does not cover tokens: replace the token in its
+integration, which encrypts it under the active version),
 any retirement while change request values (envelopes without a recorded key version) exist,
 and any retirement without a backup that opens with the recovery key and holds the same
 material for that version. That backup is what restores database backups taken before the

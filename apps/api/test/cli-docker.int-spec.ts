@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,9 @@ import { client } from './support/secrets-world.js';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const CLI = join(ROOT, 'apps/cli/dist/bin.js');
 const VALUE = 'synthetic-docker-value-5e2a';
+const DOCKER =
+  process.env.INTEGRATION_TEST_DOCKER_BIN ??
+  (process.platform === 'darwin' ? '/usr/local/bin/docker' : '/usr/bin/docker');
 const posixOnly = process.platform === 'win32' ? describe.skip : describe;
 
 let h: Harness;
@@ -66,6 +69,15 @@ beforeAll(async () => {
     )
   ).token;
   dir = await mkdtemp(join(tmpdir(), 'envvault-docker-'));
+  if (process.env.INTEGRATION_TEST_DOCKER === '1' && process.platform === 'darwin') {
+    await mkdir(join(dir, '.docker'));
+    await writeFile(
+      join(dir, '.docker/config.json'),
+      JSON.stringify({
+        cliPluginsExtraDirs: ['/Applications/Docker.app/Contents/Resources/cli-plugins'],
+      }),
+    );
+  }
   // Records arguments and, for each variable, only whether it arrived with the expected value.
   await writeFile(
     join(dir, 'docker'),
@@ -110,6 +122,77 @@ function cli(args: string[]) {
 }
 
 posixOnly('envvault docker', () => {
+  it.skipIf(process.env.INTEGRATION_TEST_DOCKER !== '1')(
+    'passes runtime values to a real isolated container without exposing the credential',
+    async () => {
+      const run = await cli([
+        'docker',
+        'run',
+        '--env',
+        'development',
+        '--keys',
+        'API_TOKEN',
+        '--docker',
+        DOCKER,
+        '--',
+        '--pull=never',
+        '--rm',
+        '--network=none',
+        'postgres:16',
+        'sh',
+        '-c',
+        'test -n "$API_TOKEN" && test -z "$ENVVAULT_SERVICE_CREDENTIAL" && echo container-runtime-ok',
+      ]);
+      expect(run.code, run.output).toBe(0);
+      expect(run.output).toContain('container-runtime-ok');
+      expect(run.output).not.toContain(VALUE);
+      expect(run.output).not.toContain(credential);
+    },
+  );
+
+  it.skipIf(process.env.INTEGRATION_TEST_DOCKER !== '1')(
+    'mounts a runtime value as a real Compose secret',
+    async () => {
+      const compose = join(dir, 'compose.yaml');
+      await writeFile(
+        compose,
+        `services:
+  check:
+    image: postgres:16
+    pull_policy: never
+    network_mode: none
+    entrypoint: [sh, -c]
+    command: ['test -s /run/secrets/api_token && test -z "$$API_TOKEN" && test -z "$$ENVVAULT_SERVICE_CREDENTIAL" && echo compose-secret-ok']
+    secrets: [api_token]
+secrets:
+  api_token:
+    environment: API_TOKEN
+`,
+      );
+      const run = await cli([
+        'docker',
+        'compose',
+        '--env',
+        'development',
+        '--keys',
+        'API_TOKEN',
+        '--docker',
+        DOCKER,
+        '--',
+        '-f',
+        compose,
+        'run',
+        '--rm',
+        '--no-deps',
+        'check',
+      ]);
+      expect(run.code, run.output).toBe(0);
+      expect(run.output).toContain('compose-secret-ok');
+      expect(run.output).not.toContain(VALUE);
+      expect(run.output).not.toContain(credential);
+    },
+  );
+
   it('runs docker with variables by name, values only in its environment, and passes the exit code', async () => {
     const run = await cli([
       'docker',

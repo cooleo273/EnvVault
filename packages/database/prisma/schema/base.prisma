@@ -204,6 +204,12 @@ enum SyncJobStatus {
   PARTIAL
   FAILED
   CANCELLED
+  /// Waiting for a reviewer; nothing has been read or written.
+  AWAITING_APPROVAL
+  /// Failed on a transient error; `scheduled_at` is the next attempt.
+  RETRY_SCHEDULED
+  /// Out of attempts; only a person can start it again.
+  DEAD_LETTERED
 }
 
 enum IntegrationTarget {
@@ -217,6 +223,53 @@ enum SyncTrigger {
   MANUAL
   SCHEDULED
   SECRET_CHANGED
+  RECONCILIATION
+}
+
+enum SyncAttemptStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  CANCELLED
+  /// The worker stopped renewing its lease; the outcome of its last write is unknown.
+  LOST
+}
+
+enum IntegrationHealthStatus {
+  ACTIVE
+  DEGRADED
+  AUTH_EXPIRED
+  PERMISSION_DENIED
+  PROVIDER_UNAVAILABLE
+  DISABLED
+  UNKNOWN
+}
+
+enum AutomationTrigger {
+  MANUAL
+  SCHEDULE
+  SECRET_UPDATE
+  RECONCILIATION
+  HEALTH_CHECK
+}
+
+enum AutomationFailurePolicy {
+  PAUSE_RULE
+  KEEP_ENABLED
+}
+
+enum IntegrationApprovalKind {
+  SYNC_RUN
+  AUTOMATION_POLICY
+}
+
+enum IntegrationApprovalStatus {
+  PENDING
+  APPROVED
+  DENIED
+  CANCELLED
+  EXPIRED
 }
 
 enum RotationStrategy {

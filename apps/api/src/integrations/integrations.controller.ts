@@ -47,10 +47,17 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
 import { requestIdOf } from '../common/request-id.util.js';
 import { UuidParam } from '../common/uuid-param.js';
 import type { ProjectCaller } from '../intelligence/environment-access.service.js';
+import { IntegrationHealthService } from './integration-health.service.js';
 import { IntegrationSyncService } from './integration-sync.service.js';
 import { IntegrationsService } from './integrations.service.js';
 
-function callerOf(
+/** The header a retried request repeats, kept on the job as well as by the interceptor. */
+export function idempotencyKeyOf(request: AuthenticatedRequest): string | null {
+  const key = request.headers['idempotency-key'];
+  return typeof key === 'string' && /^[A-Za-z0-9:_.-]{1,100}$/.test(key) ? key : null;
+}
+
+export function callerOf(
   principal: Principal,
   workspace: AuthorizedWorkspace,
   project: AuthorizedProject,
@@ -72,6 +79,7 @@ export class IntegrationsController {
   constructor(
     private readonly integrations: IntegrationsService,
     private readonly sync: IntegrationSyncService,
+    private readonly health: IntegrationHealthService,
   ) {}
 
   @Get()
@@ -142,7 +150,7 @@ export class IntegrationsController {
     @UuidParam('integrationId') integrationId: string,
     @Req() request: AuthenticatedRequest,
   ): Promise<IntegrationConnection> {
-    return this.integrations.check(callerOf(principal, workspace, project, request), integrationId);
+    return this.health.checkNow(callerOf(principal, workspace, project, request), integrationId);
   }
 
   @Post(':integrationId/disable')
@@ -338,6 +346,7 @@ export class IntegrationsController {
       integrationId,
       mappingId,
       body,
+      idempotencyKeyOf(request),
     );
   }
 

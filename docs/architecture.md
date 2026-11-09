@@ -528,10 +528,15 @@ The `verify` job also fails when `packages/github-action/dist` differs from a fr
   project Integrations page; the action is not published. Phase 5B adds the Vercel
   integration (manual, previewed synchronisation), `envvault docker run|compose`
   and cloud runtime worker examples; it is not validated against live Vercel or a
-  Docker daemon.
+  Docker daemon. Phase 5C adds the durable sync engine (jobs, attempts, leases, recovery),
+  automation rules, the approval gate, connection health, drift reports, notifications and
+  the integrations dashboard; see [integrations/sync-engine.md](integrations/sync-engine.md).
 - Readiness is evaluated on request; snapshots are manual (no schedules or retention).
-- Protected-environment approvals are modelled (`required_approvals`, change request
-  tables) but not enforced; no approval workflow runs yet.
+- Protected-environment change requests are modelled (`required_approvals`, change request
+  tables) but not enforced. Only integration runs and automation policies have an approval
+  gate (Phase 5C); broader workflows are Phase 6.
+- Background work (retention, audit seals, the integration worker) runs inside API instances,
+  polling PostgreSQL. There is no separate worker process.
 - The OpenAPI route table is registered by hand next to the controllers (kept honest by a
   test), not derived from decorators.
 - Outbound email is not configured: invitation links are shared manually (see

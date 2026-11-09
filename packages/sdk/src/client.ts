@@ -34,8 +34,35 @@ import {
   type CreateVercelConnectionInput,
   type CustomEnvironmentList,
   customEnvironmentListSchema,
+  type ApprovalStatus,
+  type AutomationRule,
+  type AutomationRuleList,
+  automationRuleListSchema,
+  automationRuleSchema,
+  type CreateAutomationRuleInput,
+  type CreateSyncJobInput,
+  type DecideApprovalInput,
+  type DriftReport,
+  driftReportSchema,
+  type IntegrationApproval,
+  type IntegrationApprovalList,
+  integrationApprovalListSchema,
+  integrationApprovalSchema,
   type IntegrationConnection,
   integrationConnectionSchema,
+  type IntegrationHealth,
+  integrationHealthSchema,
+  type IntegrationSummary,
+  integrationSummarySchema,
+  type NotificationList,
+  notificationListSchema,
+  type NotificationPreferenceList,
+  notificationPreferenceListSchema,
+  type SyncAttemptList,
+  syncAttemptListSchema,
+  type SyncJobQuery,
+  type UpdateAutomationRuleInput,
+  type UpdateNotificationPreferencesInput,
   type IntegrationList,
   integrationListSchema,
   type IntegrationMapping,
@@ -1803,6 +1830,258 @@ export class EnvVaultClient {
     });
   }
 
+  /* ------------------------------------------------ integration automation */
+
+  integrationSummary(workspaceId: string, projectId: string): Promise<IntegrationSummary> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/summary`, {
+      schema: integrationSummarySchema,
+    });
+  }
+
+  /**
+   * Queues a previewed synchronisation and returns at once: poll `syncJob`, or
+   * read `status`, which is AWAITING_APPROVAL when a reviewer must decide first.
+   * Needs a recent step up.
+   */
+  createSyncJob(
+    workspaceId: string,
+    projectId: string,
+    id: string,
+    mappingId: string,
+    input: CreateSyncJobInput,
+  ): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId, id)}/mappings/${encodeURIComponent(mappingId)}/jobs`,
+      { method: 'POST', body: input, schema: syncJobSchema },
+    );
+  }
+
+  listSyncJobs(
+    workspaceId: string,
+    projectId: string,
+    query: SyncJobQuery = {},
+  ): Promise<Paginated<SyncJob>> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs${toQuery({ ...query })}`, {
+      schema: syncJobPageSchema,
+    });
+  }
+
+  syncJob(workspaceId: string, projectId: string, jobId: string): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}`,
+      { schema: syncJobSchema },
+    );
+  }
+
+  syncJobAttempts(
+    workspaceId: string,
+    projectId: string,
+    jobId: string,
+    query: { page?: number; pageSize?: number } = {},
+  ): Promise<SyncAttemptList> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/attempts${toQuery(query)}`,
+      { schema: syncAttemptListSchema },
+    );
+  }
+
+  /** A running job stops at its next check; variables already written stay written. */
+  cancelSyncJob(workspaceId: string, projectId: string, jobId: string): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST', schema: syncJobSchema },
+    );
+  }
+
+  /** Starts a new job for what a finished one left undone. Needs a recent step up. */
+  retrySyncJob(workspaceId: string, projectId: string, jobId: string): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/retry`,
+      { method: 'POST', schema: syncJobSchema },
+    );
+  }
+
+  /** A dry run: changes nothing, and never claims a value matches when it cannot be compared. */
+  reconcilePreview(
+    workspaceId: string,
+    projectId: string,
+    id: string,
+    mappingId: string,
+  ): Promise<DriftReport> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId, id)}/mappings/${encodeURIComponent(mappingId)}/reconcile/preview`,
+      { method: 'POST', schema: driftReportSchema },
+    );
+  }
+
+  integrationHealth(
+    workspaceId: string,
+    projectId: string,
+    id: string,
+  ): Promise<IntegrationHealth> {
+    return this.request(`${integrationPath(workspaceId, projectId, id)}/health`, {
+      schema: integrationHealthSchema,
+    });
+  }
+
+  automationRules(workspaceId: string, projectId: string): Promise<AutomationRuleList> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/automation-rules`, {
+      schema: automationRuleListSchema,
+    });
+  }
+
+  automationRule(workspaceId: string, projectId: string, ruleId: string): Promise<AutomationRule> {
+    return this.request(rulePath(workspaceId, projectId, ruleId), {
+      schema: automationRuleSchema,
+    });
+  }
+
+  /** Off until enabled. Needs a recent step up. */
+  createAutomationRule(
+    workspaceId: string,
+    projectId: string,
+    input: CreateAutomationRuleInput,
+  ): Promise<AutomationRule> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/automation-rules`, {
+      method: 'POST',
+      body: input,
+      schema: automationRuleSchema,
+    });
+  }
+
+  /** Any change clears the rule's automation policy. Needs a recent step up. */
+  updateAutomationRule(
+    workspaceId: string,
+    projectId: string,
+    ruleId: string,
+    input: UpdateAutomationRuleInput,
+  ): Promise<AutomationRule> {
+    return this.request(rulePath(workspaceId, projectId, ruleId), {
+      method: 'PATCH',
+      body: input,
+      schema: automationRuleSchema,
+    });
+  }
+
+  async deleteAutomationRule(
+    workspaceId: string,
+    projectId: string,
+    ruleId: string,
+  ): Promise<void> {
+    await this.request(rulePath(workspaceId, projectId, ruleId), { method: 'DELETE' });
+  }
+
+  runAutomationRule(workspaceId: string, projectId: string, ruleId: string): Promise<SyncJob> {
+    return this.request(`${rulePath(workspaceId, projectId, ruleId)}/run`, {
+      method: 'POST',
+      schema: syncJobSchema,
+    });
+  }
+
+  /** Asks a reviewer for a policy covering this exact rule on a protected target. */
+  requestAutomationPolicy(
+    workspaceId: string,
+    projectId: string,
+    ruleId: string,
+  ): Promise<IntegrationApproval> {
+    return this.request(`${rulePath(workspaceId, projectId, ruleId)}/policy-request`, {
+      method: 'POST',
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  integrationApprovals(
+    workspaceId: string,
+    projectId: string,
+    query: { status?: ApprovalStatus } = {},
+  ): Promise<IntegrationApprovalList> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/approvals${toQuery(query)}`, {
+      schema: integrationApprovalListSchema,
+    });
+  }
+
+  integrationApproval(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+  ): Promise<IntegrationApproval> {
+    return this.request(approvalPath(workspaceId, projectId, approvalId), {
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  /** Needs a recent step up and `change_request:review`. The requester cannot approve. */
+  approveIntegration(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+    input: DecideApprovalInput = {},
+  ): Promise<IntegrationApproval> {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/approve`, {
+      method: 'POST',
+      body: input,
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  denyIntegration(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+    input: DecideApprovalInput = {},
+  ): Promise<IntegrationApproval> {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/deny`, {
+      method: 'POST',
+      body: input,
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  cancelIntegrationApproval(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+  ): Promise<IntegrationApproval> {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/cancel`, {
+      method: 'POST',
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  /* ---------------------------------------------------------- notifications */
+
+  notifications(
+    query: { page?: number; pageSize?: number; unreadOnly?: boolean } = {},
+  ): Promise<NotificationList> {
+    return this.request(`/notifications${toQuery(query)}`, {
+      schema: notificationListSchema,
+    });
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    await this.request(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' });
+  }
+
+  async markAllNotificationsRead(): Promise<void> {
+    await this.request('/notifications/read-all', { method: 'POST' });
+  }
+
+  notificationPreferences(): Promise<NotificationPreferenceList> {
+    return this.request('/notifications/preferences', {
+      schema: notificationPreferenceListSchema,
+    });
+  }
+
+  updateNotificationPreferences(
+    input: UpdateNotificationPreferencesInput,
+  ): Promise<NotificationPreferenceList> {
+    return this.request('/notifications/preferences', {
+      method: 'PUT',
+      body: input,
+      schema: notificationPreferenceListSchema,
+    });
+  }
+
   /* --------------------------------------------- machine side (evv_mt_) */
 
   /**
@@ -2172,9 +2451,19 @@ function snapshotPath(
   return `${environmentPath(workspaceId, projectId, environmentId)}/snapshots/${encodeURIComponent(snapshotId)}`;
 }
 
+const syncJobPageSchema = paginatedSchema(syncJobSchema);
+
 function integrationPath(workspaceId: string, projectId: string, id?: string): string {
   const base = `${projectPath(workspaceId, projectId)}/integrations`;
   return id ? `${base}/${encodeURIComponent(id)}` : base;
+}
+
+function rulePath(workspaceId: string, projectId: string, ruleId: string): string {
+  return `${integrationPath(workspaceId, projectId)}/automation-rules/${encodeURIComponent(ruleId)}`;
+}
+
+function approvalPath(workspaceId: string, projectId: string, approvalId: string): string {
+  return `${integrationPath(workspaceId, projectId)}/approvals/${encodeURIComponent(approvalId)}`;
 }
 
 function bindingPath(workspaceId: string, projectId: string, bindingId?: string): string {

@@ -106,7 +106,7 @@ export function NotificationsMenu({
           </DropdownMenuItem>
         ) : (
           <p className="px-2 pb-2 text-xs text-muted-foreground">
-            No pending invitations. Approvals and rotation reminders are not connected yet.
+            No pending invitations. Integration events are listed under notifications.
           </p>
         )}
         <DropdownMenuSeparator />

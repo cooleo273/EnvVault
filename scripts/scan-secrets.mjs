@@ -7,6 +7,7 @@
  *
  *   node scripts/scan-secrets.mjs           # tracked files
  *   node scripts/scan-secrets.mjs --staged  # what the next commit would add
+ *   node scripts/scan-secrets.mjs --include-untracked  # current work, including new files
  *
  * A dedicated scanner (gitleaks) also runs in CI; this one needs no install.
  */
@@ -51,7 +52,9 @@ const MAX_BYTES = 2 * 1024 * 1024;
 function files(staged) {
   const args = staged
     ? ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z']
-    : ['ls-files', '-z'];
+    : process.argv.includes('--include-untracked')
+      ? ['ls-files', '--cached', '--others', '--exclude-standard', '-z']
+      : ['ls-files', '-z'];
   return execFileSync('git', args, { encoding: 'utf8' }).split('\0').filter(Boolean);
 }
 
@@ -102,4 +105,6 @@ if (findings.length > 0) {
   );
   process.exit(1);
 }
-process.stdout.write(`No secrets found in ${staged ? 'staged changes' : 'tracked files'}.\n`);
+process.stdout.write(
+  `No secrets found in ${staged ? 'staged changes' : process.argv.includes('--include-untracked') ? 'tracked and untracked files' : 'tracked files'}.\n`,
+);

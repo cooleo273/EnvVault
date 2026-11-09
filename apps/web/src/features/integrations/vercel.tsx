@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/textarea';
 import type { StatusTone } from '@/design/tokens';
 import { useStepUp, when } from '@/features/machines/shared';
+import { HEALTH, JOB_STATUS } from './status';
 import {
   connectVercelAction,
   createMappingAction,
@@ -71,6 +72,7 @@ const OUTCOME_TONES: Record<string, StatusTone> = {
   skipped: 'neutral',
   failed: 'danger',
   not_attempted: 'warning',
+  uncertain: 'danger',
 };
 
 type Run = ReturnType<typeof useStepUp>['run'];
@@ -341,7 +343,7 @@ function ConnectionCard({
               : 'no project linked'}
           </span>
           <span className="text-xs text-muted-foreground">
-            Checked {when(connection.lastCheckedAt)}
+            {HEALTH[connection.health].label} · checked {when(connection.lastCheckedAt)}
             {connection.lastErrorCode ? ` · last error ${connection.lastErrorCode}` : ''} · synced{' '}
             {when(connection.lastSyncedAt)}
           </span>
@@ -904,18 +906,23 @@ function Check({
   );
 }
 
+const SYNC_SUMMARY: Partial<Record<SyncJob['status'], string>> = {
+  QUEUED: 'Queued. A worker will run this shortly; follow it under synchronisation history.',
+  AWAITING_APPROVAL: 'Nothing was written. A reviewer must approve this run first.',
+};
+
 function SyncResult({ job }: { job: SyncJob }) {
   return (
     <div className="flex flex-col gap-3" data-testid="sync-result">
       <p className="flex items-center gap-2 text-sm">
         <StatusBadge
-          tone={
-            job.status === 'SUCCEEDED' ? 'success' : job.status === 'PARTIAL' ? 'warning' : 'danger'
-          }
-          label={job.status.toLowerCase()}
+          tone={JOB_STATUS[job.status].tone}
+          label={job.status.toLowerCase().replace('_', ' ')}
         />
-        {job.errorMessage ?? 'All planned changes were written.'}
-        {job.retryAfterSeconds ? ` Retry in ${String(job.retryAfterSeconds)} seconds.` : ''}
+        {job.errorMessage ?? SYNC_SUMMARY[job.status] ?? 'All planned changes were written.'}
+        {job.status === 'RETRY_SCHEDULED' && job.retryAfterSeconds
+          ? ` It retries by itself after ${String(job.retryAfterSeconds)} seconds or more.`
+          : ''}
       </p>
       {job.redeployRequired ? (
         <p className="text-sm text-muted-foreground">
@@ -970,14 +977,8 @@ function Activity({ jobs, mappings }: { jobs: SyncJob[]; mappings: IntegrationMa
                 .map(([k, n]) => `${String(n)} ${k.replace('_', ' ')}`)
                 .join(', ')}
               <StatusBadge
-                tone={
-                  job.status === 'SUCCEEDED'
-                    ? 'success'
-                    : job.status === 'PARTIAL'
-                      ? 'warning'
-                      : 'danger'
-                }
-                label={job.status.toLowerCase()}
+                tone={JOB_STATUS[job.status].tone}
+                label={job.status.toLowerCase().replace('_', ' ')}
               />
             </span>
           </li>

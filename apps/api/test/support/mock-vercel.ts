@@ -39,6 +39,8 @@ export class MockVercel {
   /** After this many successful writes, answer writes with 429 (null: never). */
   rateLimitAfterWrites: number | null = null;
   writes = 0;
+  /** Runs after each successful write, before it is answered (to change things mid run). */
+  afterWrite: (() => Promise<void>) | null = null;
   /** Delay before answering variable listings (to keep a run busy). */
   listDelayMs = 0;
   private clock = 1_700_000_000_000;
@@ -76,6 +78,7 @@ export class MockVercel {
     this.rejectKeys.clear();
     this.rateLimitAfterWrites = null;
     this.writes = 0;
+    this.afterWrite = null;
     this.listDelayMs = 0;
   }
 
@@ -262,6 +265,7 @@ export class MockVercel {
         return;
       }
       this.writes += 1;
+      await this.afterWrite?.();
       const created = this.addVariable(project.id, {
         key,
         value: String(body.value),
@@ -285,6 +289,7 @@ export class MockVercel {
         return;
       }
       this.writes += 1;
+      await this.afterWrite?.();
       if (typeof body.value === 'string') variable.value = body.value;
       if (typeof body.type === 'string') variable.type = body.type;
       variable.updatedAt = this.tick();
@@ -293,6 +298,7 @@ export class MockVercel {
     }
     if (req.method === 'DELETE') {
       this.writes += 1;
+      await this.afterWrite?.();
       project.env = project.env.filter((v) => v.id !== variable.id);
       this.json(res, 200, [this.publicView(variable)]);
       return;

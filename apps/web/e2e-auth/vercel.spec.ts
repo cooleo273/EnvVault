@@ -98,5 +98,39 @@ test.describe('Vercel integration', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       375,
     );
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.goto(`${projectUrl}/integrations`);
+    const providers = page.getByRole('list', { name: 'Providers' });
+    await expect(providers.getByText('Docker')).toBeVisible({ timeout: 30_000 });
+    // A runtime client has no account to be connected to, so it shows no status at all.
+    await expect(providers.getByRole('listitem').filter({ hasText: 'Docker' })).toContainText(
+      'Nothing to monitor',
+    );
+    await expect(page.getByRole('table', { name: 'Connections' })).toContainText('e2e-web');
+
+    await page.goto(`${projectUrl}/integrations/jobs`);
+    const history = page.getByRole('table', { name: 'Jobs' });
+    await expect(history).toContainText('Succeeded', { timeout: 30_000 });
+    await history.getByRole('link').first().click();
+    await expect(page.getByRole('heading', { name: /Synchronisation job/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByText('Attempt 1')).toBeVisible();
+    expect(await page.content()).not.toContain(VALUE);
+
+    await page.goto(`${projectUrl}/integrations/automation`);
+    await page.getByRole('button', { name: 'New rule' }).click({ timeout: 30_000 });
+    const form = page.getByRole('form', { name: 'New automation rule' });
+    await form.getByLabel(/^Name/).fill('Saved sync');
+    await form.getByRole('button', { name: 'Create rule' }).click();
+    const rules = page.getByRole('list', { name: 'Rules' });
+    await confirmPasswordIfAsked(page, account.password, rules.getByText('Saved sync'));
+    await expect(rules.getByText('Off', { exact: true })).toBeVisible();
+
+    await page.goto('/notifications');
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible({
+      timeout: 30_000,
+    });
   });
 });

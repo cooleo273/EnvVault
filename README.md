@@ -4,7 +4,7 @@ A centralized environment variable and secrets management platform for developer
 teams and enterprises: workspaces, projects, unlimited custom environments, and
 encrypted, versioned, audited secrets.
 
-> **Status: Phase 5B (Vercel, Docker and cloud runtime integrations).**
+> **Status: Phase 5C (integration automation, monitoring and notifications).**
 > Authentication runs on **Neon Auth**. Workspaces, members and invitations (Phase 1), and
 > projects, custom environments and per environment access (Phase 2), are implemented.
 > Phase 3A added envelope encryption (AES-256-GCM, one data key per secret version); Phase 3B
@@ -18,6 +18,9 @@ encrypted, versioned, audited secrets.
 > Phase 5A lets GitHub Actions workflows authenticate with OIDC through trust bindings and adds an
 > EnvVault action that runs a command with the values; Phase 5B adds a previewed, manual Vercel
 > synchronisation, `envvault docker run|compose` and cloud runtime worker examples.
+> Phase 5C adds durable integration jobs, opt in automation, independent approval,
+> monitoring and internal notifications. See the
+> [verification report](docs/integrations/phase-5c-verification.md).
 > **Do not store real secrets in EnvVault yet**: keys are self managed on the API host and the
 > remaining production blockers are listed in
 > [docs/security-hardening.md](docs/security-hardening.md#10-remaining-risks-and-production-blockers).
@@ -191,7 +194,12 @@ See [docs/integrations/github-actions.md](docs/integrations/github-actions.md) a
 ### Vercel and Docker
 
 Project → Integrations → Vercel connects a Vercel team with an access token (stored encrypted),
-maps environments to Vercel targets, and copies values only after a preview you confirm.
+maps environments to Vercel targets, and copies values only after a preview you confirm. Runs are
+durable jobs with retries and recovery ([sync engine](docs/integrations/sync-engine.md)).
+[Automation rules](docs/integrations/automation.md) are opt in, need approval on protected
+targets, and act with their creator's access at run time.
+[Connection health and drift](docs/integrations/monitoring.md) never claim more than the provider
+can show, and [notifications](docs/integrations/notifications.md) report what needs attention.
 
 ```bash
 envvault docker run --env development -- --rm my-app:latest   # values as --env KEY, never on the command line
