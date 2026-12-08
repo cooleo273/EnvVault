@@ -21,6 +21,9 @@ const CATEGORIES: Record<NotificationCategory, string> = {
   change_requests: 'Change requests: reviews, decisions, comments and mentions',
   temporary_access: 'Temporary access: granted, expiring, revoked and expired',
   secret_sharing: 'Secret sharing: values shared with you and retrievals of your shares',
+  credential_lifecycle:
+    'Credential lifecycle: expiry warnings, rotation approvals, results and failures',
+  security_alerts: 'Security alerts: new, escalated and assigned to you',
 };
 
 /** A path inside this app. Anything else is shown as text, so a stored link can never lead off site. */
@@ -74,7 +77,7 @@ export function NotificationsView({
         {list.items.length === 0 ? (
           <EmptyState
             title="Nothing yet"
-            description="Reviews, access changes, shares and integration events will appear here."
+            description="Reviews, access changes, shares, rotations, alerts and integration events will appear here."
           />
         ) : (
           <ul className="divide-y rounded-md border" aria-label="Notifications">

@@ -36,6 +36,7 @@ export default async function WorkspaceLayout({
       ...(pendingReview > 0 ? { badge: pendingReview } : {}),
     },
     { href: `${base}/temporary-access`, label: 'Temporary access' },
+    { href: `${base}/security`, label: 'Security' },
     ...(can('member:invite') ? [{ href: `${base}/invitations`, label: 'Invitations' }] : []),
     ...(can('workspace:update') || can('workspace:archive') || can('workspace:delete')
       ? [{ href: `${base}/settings`, label: 'Settings' }]

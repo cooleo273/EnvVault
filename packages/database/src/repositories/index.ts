@@ -17,6 +17,11 @@ import {
   TemporaryAccessRepository,
 } from './collaboration.repository.js';
 import { IdempotencyRepository } from './idempotency.repository.js';
+import {
+  LifecycleRepository,
+  RotationRepository,
+  SecurityAlertRepository,
+} from './lifecycle.repository.js';
 import { MaintenanceJobRepository, RetentionRepository } from './retention.repository.js';
 import { KeyMaintenanceRepository } from './key-maintenance.repository.js';
 import type { DbClient } from '../client.js';
@@ -240,8 +245,35 @@ export {
   type NewCliSession,
 } from './cli-auth.repository.js';
 
+export {
+  LifecycleRepository,
+  RotationRepository,
+  SecurityAlertRepository,
+  type AuditGroup,
+  type DetectionRuleRecord,
+  type LifecycleCounts,
+  type LifecycleDefaultsRecord,
+  type LifecycleFilter,
+  type LifecyclePolicyData,
+  type LifecyclePolicyRecord,
+  type LifecycleRow,
+  type NewRotation,
+  type NewSecurityAlert,
+  type RotationAttemptRecord,
+  type RotationCheckpoint,
+  type RotationOutcome,
+  type RotationRecord,
+  type ScheduledPolicy,
+  type SecurityAlertFilter,
+  type SecurityAlertRecord,
+  type StagedReplacement,
+} from './lifecycle.repository.js';
+
 export function createRepositories(db: DbClient) {
   return {
+    lifecycle: new LifecycleRepository(db),
+    rotations: new RotationRepository(db),
+    securityAlerts: new SecurityAlertRepository(db),
     access: new AccessRepository(db),
     accessPolicies: new AccessPolicyRepository(db),
     activity: new ActivityRepository(db),

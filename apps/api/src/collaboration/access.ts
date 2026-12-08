@@ -81,6 +81,15 @@ export function canGrantAccess(environment: Standing): boolean {
   );
 }
 
+/**
+ * Kinds that are carried out by the system once approved (access is granted
+ * in the approving transaction, a rotation is released to its worker). Nobody
+ * applies or revises them by hand.
+ */
+export function isSelfExecutingKind(kind: ChangeRequestKind): boolean {
+  return kind === 'ACCESS_GRANT' || kind === 'SECRET_ROTATION';
+}
+
 /** Whether these permissions allow deciding a request of this kind. */
 export function canReviewKind(kind: ChangeRequestKind, environment: Standing): boolean {
   if (kind === 'ACCESS_GRANT') return canGrantAccess(environment);
@@ -89,6 +98,7 @@ export function canReviewKind(kind: ChangeRequestKind, environment: Standing): b
 
 export function canApplyKind(kind: ChangeRequestKind, environment: Standing): boolean {
   if (kind === 'ACCESS_GRANT') return canGrantAccess(environment);
+  if (kind === 'SECRET_ROTATION') return false;
   return environment.permissions.has(APPLY_PERMISSION_OF[kind]);
 }
 

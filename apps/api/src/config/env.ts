@@ -155,6 +155,16 @@ export const envSchema = z
     /** Shared values opened by one signed in user, per minute, and per share. */
     SECRET_SHARE_RETRIEVE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     SECRET_SHARE_RETRIEVE_RESOURCE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(10),
+    /**
+     * Seconds between lifecycle worker passes (rotations, expiry warnings,
+     * detection rules, alert escalation); 0 turns the worker off. Expiry status
+     * never depends on it: it is computed from the recorded date on every read.
+     */
+    LIFECYCLE_WORKER_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(15),
+    /** Rotations one instance runs at a time. */
+    LIFECYCLE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+    /** Rotation requests, retries and cancellations by one user, per minute. */
+    ROTATION_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     /** Sync jobs one instance runs at a time. */
     INTEGRATION_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
     /** Minutes between scheduled connection checks; 0 turns them off. Failures back off from this. */

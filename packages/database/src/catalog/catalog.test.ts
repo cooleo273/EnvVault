@@ -101,4 +101,27 @@ describe('permission and role catalog', () => {
       }
     }
   });
+
+  it('gives rotation only to project admins and the rotator role, which reads nothing', () => {
+    const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('secret:rotate')).map(
+      (r) => r.key,
+    );
+    expect(holders.sort()).toEqual(['environment-rotator', 'project-admin']);
+    const rotator = roleByKey('environment-rotator').permissions;
+    for (const other of [
+      'secret:read',
+      'secret:write',
+      'secret:export',
+      'rotation_policy:manage',
+    ]) {
+      expect(rotator).not.toContain(other);
+    }
+  });
+
+  it('keeps alert management with workspace owners and admins', () => {
+    const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('security_alert:manage')).map(
+      (r) => r.key,
+    );
+    expect(holders.sort()).toEqual(['admin', 'owner']);
+  });
 });

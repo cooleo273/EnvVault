@@ -142,6 +142,35 @@ so they are not repeated automatically; keep their result out of logs. `inspectS
 person's session, so the machine client and the Python SDK do not have them. See
 [collaboration/change-requests.md](collaboration/change-requests.md).
 
+Lifecycle, rotation and security monitoring (Phase 7):
+
+```ts
+await api.setLifecyclePolicy(ws, project, env, secretId, {
+  category: 'API_KEY',
+  expiresAt: '2027-03-01T00:00:00.000Z',
+  rotationIntervalDays: 90,
+});
+const plan = await api.previewRotation(ws, project, env, secretId);
+const rotation = await api.requestRotation(ws, project, env, secretId, {
+  value: replacement,
+  reason: 'Quarterly rotation',
+});
+if (rotation.status === 'AWAITING_APPROVAL') console.log(rotation.changeRequestId);
+const detail = await api.rotation(ws, project, env, rotation.id);
+const alerts = await api.securityAlerts(ws, { status: 'OPEN', severity: 'HIGH' });
+```
+
+`requestRotation` sends `value` only for a manual credential; no method returns a value.
+A rotation finishes in the background, so read `rotation()` again for its outcome. `PARTIAL`
+means the new value is stored and something after it did not finish; `NEEDS_ATTENTION` means
+`retryRotation` needs `{ acknowledgeExternalState: true }` after someone checked the provider.
+The other methods are `lifecycle`, `lifecycleSummary`, `rotationProviders`,
+`environmentLifecycle`, `lifecycleDefaults`, `updateLifecycleDefaults`, `secretLifecycle`,
+`deleteLifecyclePolicy`, `pauseRotationSchedule`, `resumeRotationSchedule`, `verifyCredential`,
+`secretRotations`, `rotations`, `cancelRotation`, `securityAlert`, `updateSecurityAlert`,
+`securitySummary`, `detectionRules` and `updateDetectionRule`. These routes need a person's
+session too. See [security/credential-rotation.md](security/credential-rotation.md).
+
 ## 3. People and the CLI
 
 ```ts

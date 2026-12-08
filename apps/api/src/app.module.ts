@@ -28,6 +28,7 @@ import { ProjectsModule } from './projects/projects.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { CliAuthModule } from './cli-auth/cli-auth.module.js';
 import { CollaborationModule } from './collaboration/collaboration.module.js';
+import { LifecycleModule } from './lifecycle/lifecycle.module.js';
 import { IntegrationsModule } from './integrations/integrations.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { MachineModule } from './machine/machine.module.js';
@@ -93,6 +94,7 @@ export class AppModule {
         MachineModule,
         IntegrationsModule,
         CollaborationModule,
+        LifecycleModule,
         NotificationsModule,
       ],
       providers: [

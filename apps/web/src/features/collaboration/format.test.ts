@@ -12,6 +12,7 @@ import {
   formatRemaining,
   operationLabel,
   parseView,
+  requestStatus,
   shareExpiryOptions,
   shareMaxRetrievals,
   threadComments,
@@ -146,6 +147,20 @@ describe('labels and views', () => {
     expect(operationLabel('SOMETHING_NEW')).toBe('something new');
     expect(activityLabel('change_request.approved')).toBe('Approved');
     expect(activityLabel('change_request.something_else')).toBe('Something else');
+  });
+
+  it('words a rotation request as released, not applied', () => {
+    expect(operationLabel('SECRET_ROTATION')).toBe('Credential rotation');
+    expect(requestStatus('SECRET_ROTATION', 'APPLIED')).toEqual({
+      label: 'Approved and released',
+      tone: 'success',
+    });
+    expect(requestStatus('SECRET_ROTATION', 'PENDING_REVIEW').label).toBe('Pending review');
+    expect(requestStatus('SECRET_CHANGE', 'APPLIED').label).toBe('Applied');
+    expect(activityLabel('change_request.applied', 'SECRET_ROTATION')).toBe(
+      'Approved and released',
+    );
+    expect(activityLabel('change_request.applied', 'SECRET_CHANGE')).toBe('Applied');
   });
 
   it('turns a project list row into an inbox row with its link', () => {

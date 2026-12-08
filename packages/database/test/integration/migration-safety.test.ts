@@ -889,3 +889,158 @@ describe(`migrations ${STATES} and ${COLLABORATION}`, { timeout: 180_000 }, () =
     expect((await requests(client))[0]?.status).toBe('PENDING_REVIEW');
   });
 });
+
+const ROTATION_KIND = '20261208090000_rotation_change_request_kind';
+const LIFECYCLE = '20261208090100_secret_lifecycle_monitoring';
+const LIFECYCLE_ROLLBACK = join(PACKAGE_DIR, 'prisma', 'rollbacks', `${LIFECYCLE}.down.sql`);
+const SIX = {
+  user: '0190e000-0000-7000-8000-0000000000a1',
+  workspace: '0190e000-0000-7000-8000-0000000000a2',
+  project: '0190e000-0000-7000-8000-0000000000a3',
+  environment: '0190e000-0000-7000-8000-0000000000a4',
+  key: '0190e000-0000-7000-8000-0000000000a5',
+  secret: '0190e000-0000-7000-8000-0000000000a6',
+  version: '0190e000-0000-7000-8000-0000000000a7',
+  policy: '0190e000-0000-7000-8000-0000000000a8',
+  request: '0190e000-0000-7000-8000-0000000000a9',
+};
+const NEXT_ROTATION = '2027-01-15T00:00:00.000Z';
+
+/** What Phase 6 leaves behind: a secret with a version, an old style rotation reminder and an open request. */
+async function loadPhase6Data(db: PrismaClient): Promise<void> {
+  const statements = [
+    `INSERT INTO users (id, email, auth_user_id, updated_at) VALUES ('${SIX.user}', 'six@example.test', 'auth-6', now())`,
+    `INSERT INTO workspaces (id, name, slug, updated_at) VALUES ('${SIX.workspace}', 'Six', 'six', now())`,
+    `INSERT INTO projects (id, workspace_id, name, slug, updated_at, color, icon) VALUES ('${SIX.project}', '${SIX.workspace}', 'Site', 'site', now(), 'slate', 'box')`,
+    `INSERT INTO environments (id, workspace_id, project_id, name, slug, kind, sort_order, updated_at, color) VALUES ('${SIX.environment}', '${SIX.workspace}', '${SIX.project}', 'Development', 'development', 'DEVELOPMENT', 0, now(), 'slate')`,
+    `INSERT INTO encryption_keys (id, workspace_id, version, kms_provider, kms_key_ref, updated_at) VALUES ('${SIX.key}', '${SIX.workspace}', 1, 'local', 'local-6', now())`,
+    `INSERT INTO secrets (id, workspace_id, project_id, environment_id, key, type, created_by_user_id, updated_by_user_id, updated_at)
+     VALUES ('${SIX.secret}', '${SIX.workspace}', '${SIX.project}', '${SIX.environment}', 'API_KEY', 'SECRET', '${SIX.user}', '${SIX.user}', now())`,
+    `UPDATE secrets SET latest_version_number = 1 WHERE id = '${SIX.secret}'`,
+    `INSERT INTO secret_versions (id, workspace_id, secret_id, version_number, ciphertext, iv, auth_tag, encrypted_data_key, encryption_key_id, kms_key_version, created_by_user_id)
+     VALUES ('${SIX.version}', '${SIX.workspace}', '${SIX.secret}', 1, decode('${ciphertext.toString('hex')}', 'hex'), decode('${'00'.repeat(12)}', 'hex'), decode('${'11'.repeat(16)}', 'hex'), decode('${'22'.repeat(61)}', 'hex'), '${SIX.key}', '1', '${SIX.user}')`,
+    `UPDATE secrets SET current_version_id = '${SIX.version}' WHERE id = '${SIX.secret}'`,
+    `INSERT INTO secret_rotation_policies (id, workspace_id, secret_id, interval_days, next_rotation_at, created_by_id, updated_at)
+     VALUES ('${SIX.policy}', '${SIX.workspace}', '${SIX.secret}', 90, '${NEXT_ROTATION}', '${SIX.user}', now())`,
+    `INSERT INTO change_requests (id, workspace_id, project_id, environment_id, title, status, required_approvals, requested_by_id, updated_at)
+     VALUES ('${SIX.request}', '${SIX.workspace}', '${SIX.project}', '${SIX.environment}', 'Open in six', 'PENDING_REVIEW', 1, '${SIX.user}', now())`,
+  ];
+  for (const sql of statements) await db.$executeRawUnsafe(sql);
+}
+
+describe(`migrations ${ROTATION_KIND} and ${LIFECYCLE}`, { timeout: 180_000 }, () => {
+  const before = ALL.slice(0, ALL.indexOf(ROTATION_KIND));
+  const through = [...before, ROTATION_KIND, LIFECYCLE];
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(before);
+    db = createPrismaClient({ connectionString: url });
+    await loadPhase6Data(db);
+    return db;
+  }
+
+  const policies = (client: PrismaClient) =>
+    client.$queryRawUnsafe<Record<string, unknown>[]>(
+      `SELECT * FROM secret_rotation_policies ORDER BY id`,
+    );
+  const count = async (client: PrismaClient, table: string) =>
+    Number(
+      (await client.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${table}`))[0]?.n,
+    );
+
+  it('are the last two migrations, in this order', () => {
+    expect(ALL.slice(-2)).toEqual([ROTATION_KIND, LIFECYCLE]);
+  });
+
+  it('keep every Phase 6 row and give the old reminder no automation and no invented expiry', async () => {
+    const client = await fresh();
+    deploy(through);
+
+    const [policy] = await policies(client);
+    expect(policy).toMatchObject({
+      id: SIX.policy,
+      interval_days: 90,
+      auto_rotate: false,
+      require_approval: false,
+      mode: 'MANUAL',
+      provider: null,
+      expires_at: null,
+      expiry_source: null,
+      external_credential_id: null,
+      paused_at: null,
+      warning_days: [],
+    });
+    const kept = await client.$queryRawUnsafe<{ same: boolean }[]>(
+      `SELECT next_rotation_at = '${NEXT_ROTATION}'::timestamptz AS same FROM secret_rotation_policies`,
+    );
+    expect(kept).toEqual([{ same: true }]);
+    const versions = await client.$queryRawUnsafe<{ id: string; ciphertext: Uint8Array }[]>(
+      `SELECT id, ciphertext FROM secret_versions`,
+    );
+    expect(versions).toHaveLength(1);
+    expect(Buffer.from(versions[0]?.ciphertext ?? []).equals(ciphertext)).toBe(true);
+    const requests = await client.$queryRawUnsafe<{ status: string; kind: string }[]>(
+      `SELECT status::text AS status, kind::text AS kind FROM change_requests`,
+    );
+    expect(requests).toEqual([{ status: 'PENDING_REVIEW', kind: 'SECRET_CHANGE' }]);
+    for (const table of [
+      'credential_rotations',
+      'credential_rotation_attempts',
+      'security_alerts',
+      'security_detection_rules',
+      'environment_lifecycle_defaults',
+    ]) {
+      expect(await count(client, table)).toBe(0);
+    }
+    expect(await enumLabels(client, 'ChangeRequestKind')).toContain('SECRET_ROTATION');
+  });
+
+  it('is atomic: a failure late in the script changes nothing', async () => {
+    const client = await fresh();
+    deploy([...before, ROTATION_KIND]);
+    const schema = await columnsOf(client);
+    const original = readFileSync(join(MIGRATIONS_DIR, LIFECYCLE, 'migration.sql'), 'utf8');
+    const failing = original.replace(/COMMIT;\s*$/, 'SELECT 1 / 0;\nCOMMIT;\n');
+    expect(failing).not.toBe(original);
+    expect(() => {
+      deploy(through, { name: LIFECYCLE, sql: failing });
+    }).toThrow();
+    expect(await columnsOf(client)).toEqual(schema);
+    expect(await count(client, 'secret_rotation_policies')).toBe(1);
+  });
+
+  it('has a rollback script that restores the Phase 6 schema and allows reapplying', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    deploy(through);
+    await client.$executeRawUnsafe(
+      `INSERT INTO credential_rotations (id, workspace_id, project_id, environment_id, secret_id, trigger, mode, updated_at)
+       VALUES (gen_random_uuid(), '${SIX.workspace}', '${SIX.project}', '${SIX.environment}', '${SIX.secret}', 'MANUAL', 'MANUAL', now())`,
+    );
+    execSync(
+      `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(LIFECYCLE_ROLLBACK)}`,
+      { stdio: 'pipe' },
+    );
+    expect(await columnsOf(client)).toEqual(schema);
+    const [policy] = await policies(client);
+    expect(policy).toMatchObject({ id: SIX.policy, interval_days: 90, is_enabled: true });
+    expect(await count(client, 'secret_versions')).toBe(1);
+    expect(await count(client, 'change_requests')).toBe(1);
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name IN ('${ROTATION_KIND}', '${LIFECYCLE}')`,
+    );
+    deploy(through);
+    expect(await count(client, 'credential_rotations')).toBe(0);
+    expect((await policies(client))[0]).toMatchObject({ auto_rotate: false, mode: 'MANUAL' });
+  });
+});

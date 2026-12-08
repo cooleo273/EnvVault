@@ -39,6 +39,7 @@ model ChangeRequest {
   reviewers             ChangeRequestReviewer[]
   comments              ChangeRequestComment[]
   temporaryAccessGrants TemporaryAccessGrant[]
+  rotation              CredentialRotation?
 
   @@unique([workspaceId, id])
   @@index([environmentId, status])

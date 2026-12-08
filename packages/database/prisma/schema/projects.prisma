@@ -26,6 +26,7 @@ model Project {
   visits                 ProjectVisit[]
   serviceIdentities      ServiceIdentity[]
   integrationConnections IntegrationConnection[]
+  securityAlerts         SecurityAlert[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId])
@@ -96,6 +97,9 @@ model Environment {
   changeRequests         ChangeRequest[]
   temporaryAccessGrants  TemporaryAccessGrant[]
   secretShares           SecretShare[]
+  lifecycleDefaults      EnvironmentLifecycleDefaults?
+  credentialRotations    CredentialRotation[]
+  securityAlerts         SecurityAlert[]
   syncJobs               IntegrationSyncJob[]
   integrationApprovals   IntegrationApproval[]
   integrationMappings    IntegrationEnvironmentMapping[]

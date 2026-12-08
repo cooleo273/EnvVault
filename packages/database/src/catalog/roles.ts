@@ -21,6 +21,7 @@ const WORKSPACE_ADMIN: PermissionKey[] = [
   'member:invite',
   'member:manage',
   'audit:read',
+  'security_alert:manage',
 ];
 
 /**
@@ -127,6 +128,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       'secret:runtime',
       // Never inherited into a protected environment; export already lets this role take values out.
       'secret:share',
+      // Starting a rotation. Supplying the replacement by hand also takes secret:write.
+      'secret:rotate',
       'service_identity:read',
       'service_identity:manage',
       'change_request:create',
@@ -254,5 +257,13 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       'Reads values in this environment and shares single values with a named person or an expiring link.',
     scope: 'ENVIRONMENT',
     permissions: ['environment:read', 'secret:list', 'secret:read', 'secret:share'],
+  },
+  {
+    key: 'environment-rotator',
+    name: 'Credential rotator',
+    description:
+      'Starts rotations of managed credentials in this environment. Cannot read values or set one by hand.',
+    scope: 'ENVIRONMENT',
+    permissions: ['environment:read', 'secret:list', 'secret:rotate'],
   },
 ];

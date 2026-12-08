@@ -29,10 +29,25 @@ export const CHANGE_REQUEST_STATUS: Record<
   CONFLICTED: { label: 'Conflicted', tone: 'danger' },
 };
 
+/**
+ * A rotation request is never applied by a person: approving it releases the
+ * rotation to its worker, so APPLIED says only that, not how the rotation went.
+ */
+export function requestStatus(
+  operation: string,
+  status: ChangeRequestStatus,
+): { label: string; tone: StatusTone } {
+  if (operation === 'SECRET_ROTATION' && status === 'APPLIED') {
+    return { label: 'Approved and released', tone: 'success' };
+  }
+  return CHANGE_REQUEST_STATUS[status];
+}
+
 const OPERATION_LABELS: Record<string, string> = {
   SECRET_CHANGE: 'Variable change',
   SNAPSHOT_RESTORE: 'Snapshot restore',
   ACCESS_GRANT: 'Temporary access',
+  SECRET_ROTATION: 'Credential rotation',
   SYNC_RUN: 'Integration run',
   AUTOMATION_POLICY: 'Automation policy',
 };
@@ -234,7 +249,10 @@ const ACTIVITY_LABELS: Record<string, string> = {
   'change_request.comment_reopened': 'Comment reopened',
 };
 
-export function activityLabel(action: string): string {
+export function activityLabel(action: string, kind?: string): string {
+  if (kind === 'SECRET_ROTATION' && action === 'change_request.applied') {
+    return 'Approved and released';
+  }
   const known = ACTIVITY_LABELS[action];
   if (known) return known;
   const words = (action.split('.').at(-1) ?? action).replaceAll('_', ' ');

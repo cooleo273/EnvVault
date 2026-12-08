@@ -1,0 +1,297 @@
+/// Defaults an environment gives the lifecycle policies of its credentials.
+model EnvironmentLifecycleDefaults {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  workspaceId          String   @map("workspace_id") @db.Uuid
+  projectId            String   @map("project_id") @db.Uuid
+  environmentId        String   @unique @map("environment_id") @db.Uuid
+  /// Empty falls back to the built in thresholds.
+  warningDays          Int[]    @default([]) @map("warning_days")
+  rotationIntervalDays Int?     @map("rotation_interval_days")
+  requireApproval      Boolean  @default(false) @map("require_approval")
+  updatedById          String?  @map("updated_by_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  environment Environment @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "environment_lifecycle_defaults_environment_fkey")
+  updatedBy   User?       @relation("LifecycleDefaultsUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull, map: "environment_lifecycle_defaults_updated_by_fkey")
+
+  @@unique([workspaceId, projectId, environmentId])
+  @@index([updatedById])
+  @@map("environment_lifecycle_defaults")
+}
+
+/// One attempt to replace a credential. A durable job: a worker holds it under a lease and
+/// records each step before moving on, so a crash leaves a row that says how far it got.
+model CredentialRotation {
+  id                    String                      @id @default(uuid(7)) @db.Uuid
+  workspaceId           String                      @map("workspace_id") @db.Uuid
+  projectId             String                      @map("project_id") @db.Uuid
+  environmentId         String                      @map("environment_id") @db.Uuid
+  secretId              String                      @map("secret_id") @db.Uuid
+  status                CredentialRotationStatus    @default(QUEUED)
+  /// The step to run next, or the one that was running when the rotation stopped.
+  step                  CredentialRotationStep      @default(AUTHORIZE)
+  trigger               CredentialRotationTrigger
+  mode                  CredentialRotationMode
+  provider              String?                     @db.VarChar(40)
+  reason                String?                     @db.VarChar(500)
+  /// Whose access the worker checks again when it runs. Null once the user is deleted,
+  /// and a rotation without one is refused.
+  requestedById         String?                     @map("requested_by_id") @db.Uuid
+  /// The approval this rotation waits for or was released by.
+  changeRequestId       String?                     @unique @map("change_request_id") @db.Uuid
+  retryOfId             String?                     @map("retry_of_id") @db.Uuid
+  attempt               Int                         @default(0)
+  maxAttempts           Int                         @default(5) @map("max_attempts")
+  scheduledAt           DateTime                    @default(now()) @map("scheduled_at") @db.Timestamptz(3)
+  startedAt             DateTime?                   @map("started_at") @db.Timestamptz(3)
+  finishedAt            DateTime?                   @map("finished_at") @db.Timestamptz(3)
+  leaseOwner            String?                     @map("lease_owner") @db.VarChar(64)
+  leaseExpiresAt        DateTime?                   @map("lease_expires_at") @db.Timestamptz(3)
+  heartbeatAt           DateTime?                   @map("heartbeat_at") @db.Timestamptz(3)
+  cancelRequestedAt     DateTime?                   @map("cancel_requested_at") @db.Timestamptz(3)
+  /// Unique per workspace; stops a schedule slot or a repeated request rotating twice.
+  idempotencyKey        String?                     @map("idempotency_key") @db.VarChar(128)
+  previousVersionId     String?                     @map("previous_version_id") @db.Uuid
+  previousVersionNumber Int?                        @map("previous_version_number")
+  newVersionId          String?                     @map("new_version_id") @db.Uuid
+  newVersionNumber      Int?                        @map("new_version_number")
+  /// The replacement between its creation and its storage as a secret version: an envelope
+  /// sealed for `stagedVersionId`, so it becomes that version without being decrypted.
+  /// All of these are cleared in the transaction that writes the version.
+  stagedVersionId       String?                     @map("staged_version_id") @db.Uuid
+  ciphertext            Bytes?
+  iv                    Bytes?
+  authTag               Bytes?                      @map("auth_tag")
+  encryptedDataKey      Bytes?                      @map("encrypted_data_key")
+  algorithm             EncryptionAlgorithm?
+  envelopeVersion       Int?                        @map("envelope_version")
+  encryptionKeyId       String?                     @map("encryption_key_id") @db.Uuid
+  kmsKeyVersion         String?                     @map("kms_key_version") @db.VarChar(255)
+  /// The replacement's own expiry as its issuer states it. Null means unknown.
+  replacementExpiresAt  DateTime?                   @map("replacement_expires_at") @db.Timestamptz(3)
+  validationStatus      CredentialValidationStatus? @map("validation_status")
+  /// What the provider confirmed so far: flags and provider identifiers, never a credential.
+  externalState         Json                        @default("{}") @map("external_state") @db.JsonB
+  syncMappingIds        String[]                    @default([]) @map("sync_mapping_ids") @db.Uuid
+  /// Per destination results: mapping, job, status and error code.
+  targets               Json                        @default("[]") @db.JsonB
+  acceptDowntime        Boolean                     @default(false) @map("accept_downtime")
+  /// Set while WAITING (CHECK).
+  waitingFor            String?                     @map("waiting_for") @db.VarChar(16)
+  errorCode             String?                     @map("error_code") @db.VarChar(64)
+  /// Sanitised summary; must never include a secret value or a provider response.
+  errorMessage          String?                     @map("error_message") @db.VarChar(1000)
+  createdAt             DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  environment   Environment                 @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "credential_rotations_environment_fkey")
+  secret        Secret                      @relation(fields: [workspaceId, secretId], references: [workspaceId, id], onDelete: Cascade, map: "credential_rotations_secret_fkey")
+  requestedBy   User?                       @relation("CredentialRotationRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull, map: "credential_rotations_requested_by_fkey")
+  changeRequest ChangeRequest?              @relation(fields: [changeRequestId], references: [id], onDelete: SetNull, map: "credential_rotations_change_request_fkey")
+  retryOf       CredentialRotation?         @relation("CredentialRotationRetries", fields: [retryOfId], references: [id], onDelete: SetNull, map: "credential_rotations_retry_of_fkey")
+  retries       CredentialRotation[]        @relation("CredentialRotationRetries")
+  encryptionKey EncryptionKey?              @relation(fields: [workspaceId, encryptionKeyId], references: [workspaceId, id], onDelete: NoAction, map: "credential_rotations_encryption_key_fkey")
+  attempts      CredentialRotationAttempt[]
+  alerts        SecurityAlert[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey])
+  @@index([secretId, createdAt])
+  @@index([environmentId, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([status, scheduledAt])
+  @@index([requestedById])
+  @@index([retryOfId])
+  @@index([encryptionKeyId])
+  @@map("credential_rotations")
+}
+
+model CredentialRotationAttempt {
+  id           String                          @id @default(uuid(7)) @db.Uuid
+  workspaceId  String                          @map("workspace_id") @db.Uuid
+  rotationId   String                          @map("rotation_id") @db.Uuid
+  number       Int
+  workerId     String                          @map("worker_id") @db.VarChar(64)
+  status       CredentialRotationAttemptStatus @default(RUNNING)
+  /// The step the attempt ended on.
+  step         CredentialRotationStep          @default(AUTHORIZE)
+  /// Set just before a provider call and cleared once its result is recorded. Still set
+  /// after a crash, it names the one step whose outcome nobody knows.
+  inFlightStep CredentialRotationStep?         @map("in_flight_step")
+  errorCode    String?                         @map("error_code") @db.VarChar(64)
+  errorMessage String?                         @map("error_message") @db.VarChar(1000)
+  startedAt    DateTime                        @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime?                       @map("finished_at") @db.Timestamptz(3)
+
+  rotation CredentialRotation @relation(fields: [workspaceId, rotationId], references: [workspaceId, id], onDelete: Cascade, map: "credential_rotation_attempts_rotation_fkey")
+
+  @@unique([rotationId, number])
+  @@index([workspaceId])
+  @@map("credential_rotation_attempts")
+}
+
+/// A workspace's settings for one built in detection rule. No row means the defaults apply.
+model SecurityDetectionRule {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  workspaceId   String                @map("workspace_id") @db.Uuid
+  key           String                @db.VarChar(64)
+  enabled       Boolean               @default(true)
+  threshold     Int
+  windowMinutes Int                   @map("window_minutes")
+  severity      SecurityAlertSeverity
+  updatedById   String?               @map("updated_by_id") @db.Uuid
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  updatedBy User?     @relation("DetectionRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull, map: "security_detection_rules_updated_by_fkey")
+
+  @@unique([workspaceId, key])
+  @@index([updatedById])
+  @@map("security_detection_rules")
+}
+
+model SecurityAlert {
+  id               String                @id @default(uuid(7)) @db.Uuid
+  workspaceId      String                @map("workspace_id") @db.Uuid
+  /// Dotted key, e.g. `rotation.failed`.
+  type             String                @db.VarChar(64)
+  kind             SecurityAlertKind
+  severity         SecurityAlertSeverity
+  status           SecurityAlertStatus   @default(OPEN)
+  title            String                @db.VarChar(200)
+  /// Counts, windows, key names and error codes. Never a value or a token.
+  detail           Json                  @default("{}") @db.JsonB
+  /// One alert per key and workspace; a repeat raises `occurrences` instead.
+  dedupeKey        String                @map("dedupe_key") @db.VarChar(200)
+  projectId        String?               @map("project_id") @db.Uuid
+  environmentId    String?               @map("environment_id") @db.Uuid
+  secretId         String?               @map("secret_id") @db.Uuid
+  rotationId       String?               @map("rotation_id") @db.Uuid
+  /// The person whose activity the alert is about.
+  subjectUserId    String?               @map("subject_user_id") @db.Uuid
+  assigneeId       String?               @map("assignee_id") @db.Uuid
+  acknowledgedById String?               @map("acknowledged_by_id") @db.Uuid
+  acknowledgedAt   DateTime?             @map("acknowledged_at") @db.Timestamptz(3)
+  resolvedById     String?               @map("resolved_by_id") @db.Uuid
+  resolvedAt       DateTime?             @map("resolved_at") @db.Timestamptz(3)
+  escalatedAt      DateTime?             @map("escalated_at") @db.Timestamptz(3)
+  occurrences      Int                   @default(1)
+  firstSeenAt      DateTime              @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt       DateTime              @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace      Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project        Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull, map: "security_alerts_project_fkey")
+  environment    Environment?        @relation(fields: [environmentId], references: [id], onDelete: SetNull, map: "security_alerts_environment_fkey")
+  secret         Secret?             @relation(fields: [secretId], references: [id], onDelete: SetNull, map: "security_alerts_secret_fkey")
+  rotation       CredentialRotation? @relation(fields: [rotationId], references: [id], onDelete: SetNull, map: "security_alerts_rotation_fkey")
+  subject        User?               @relation("SecurityAlertSubject", fields: [subjectUserId], references: [id], onDelete: SetNull, map: "security_alerts_subject_fkey")
+  assignee       User?               @relation("SecurityAlertAssignee", fields: [assigneeId], references: [id], onDelete: SetNull, map: "security_alerts_assignee_fkey")
+  acknowledgedBy User?               @relation("SecurityAlertAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull, map: "security_alerts_acknowledged_by_fkey")
+  resolvedBy     User?               @relation("SecurityAlertResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull, map: "security_alerts_resolved_by_fkey")
+
+  @@unique([workspaceId, dedupeKey])
+  @@index([workspaceId, status, lastSeenAt(sort: Desc)])
+  @@index([projectId])
+  @@index([environmentId])
+  @@index([secretId])
+  @@index([rotationId])
+  @@index([subjectUserId])
+  @@index([assigneeId])
+  @@index([acknowledgedById])
+  @@index([resolvedById])
+  @@map("security_alerts")
+}
+
+enum CredentialCategory {
+  API_KEY
+  ACCESS_TOKEN
+  DATABASE
+  PASSWORD
+  CERTIFICATE
+  SIGNING_KEY
+  WEBHOOK_SECRET
+  OTHER
+}
+
+enum CredentialRotationMode {
+  /// A person supplies the replacement.
+  MANUAL
+  /// A provider adapter creates it.
+  MANAGED
+}
+
+enum CredentialExpirySource {
+  MANUAL
+  PROVIDER
+}
+
+enum CredentialValidationStatus {
+  VALID
+  INVALID
+  EXPIRED
+  INSUFFICIENT_SCOPE
+  UNVERIFIABLE
+  ERROR
+}
+
+enum CredentialRotationStatus {
+  AWAITING_APPROVAL
+  QUEUED
+  RUNNING
+  RETRY_SCHEDULED
+  WAITING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  CANCELLED
+  NEEDS_ATTENTION
+}
+
+/// Declared in execution order: a trigger refuses a step that moves backwards.
+enum CredentialRotationStep {
+  AUTHORIZE
+  CREATE
+  VALIDATE
+  STORE
+  SYNC
+  ACTIVATE
+  REVOKE
+  COMPLETE
+}
+
+enum CredentialRotationTrigger {
+  MANUAL
+  SCHEDULED
+  EXPIRING
+  RETRY
+}
+
+enum CredentialRotationAttemptStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  ABANDONED
+}
+
+enum SecurityAlertSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SecurityAlertKind {
+  SIGNAL
+  EVENT
+}
+
+enum SecurityAlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}

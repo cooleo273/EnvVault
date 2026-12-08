@@ -31,6 +31,9 @@ Code: `apps/api/src/notifications/notifications.service.ts`,
 
 The person who caused an event is not notified about it.
 
+Phase 7 adds twelve types in the categories `credential_lifecycle` and `security_alerts`.
+They are listed in [security monitoring](../security/security-monitoring.md#8-notifications).
+
 ## 2. Content
 
 A notification holds a title, a short body and a link. It never holds a secret value, a share

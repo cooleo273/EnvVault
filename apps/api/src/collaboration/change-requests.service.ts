@@ -54,6 +54,7 @@ import {
   canApplyKind,
   canReviewKind,
   environmentForRequest,
+  isSelfExecutingKind,
   loadVisibleEnvironments,
   type VisibleEnvironment,
 } from './access.js';
@@ -512,7 +513,7 @@ export class ChangeRequestsService {
           canReviewKind(record.kind, standing),
         canApply:
           record.status === 'APPROVED' &&
-          record.kind !== 'ACCESS_GRANT' &&
+          !isSelfExecutingKind(record.kind) &&
           canApplyKind(record.kind, standing),
         canCancel:
           !isTerminalChangeRequestStatus(record.status) &&
@@ -520,7 +521,7 @@ export class ChangeRequestsService {
           (isRequester || viewer.permissions.has('environment:protect')),
         canEdit:
           isRequester &&
-          record.kind !== 'ACCESS_GRANT' &&
+          !isSelfExecutingKind(record.kind) &&
           EDITABLE_CHANGE_REQUEST_STATUSES.has(record.status),
       },
     };
@@ -613,6 +614,10 @@ export class ChangeRequestsService {
             }
           : null,
       access,
+      rotation:
+        record.kind === 'SECRET_ROTATION' && typeof payload.rotationId === 'string'
+          ? { rotationId: payload.rotationId }
+          : null,
       reviewers,
       decisions: record.approvals.map((a) => ({
         id: a.id,
@@ -907,7 +912,7 @@ export class ChangeRequestsService {
   async update(caller: ProjectCaller, id: string, input: UpdateInput): Promise<ChangeRequest> {
     const { record, environment } = await this.load(caller, id);
     this.requireRequester(caller, record);
-    if (record.kind === 'ACCESS_GRANT' || !EDITABLE_CHANGE_REQUEST_STATUSES.has(record.status)) {
+    if (isSelfExecutingKind(record.kind) || !EDITABLE_CHANGE_REQUEST_STATUSES.has(record.status)) {
       throw fail(
         HttpStatus.CONFLICT,
         COLLABORATION_ERROR_CODES.CHANGE_REQUEST_NOT_EDITABLE,
@@ -1037,6 +1042,7 @@ export class ChangeRequestsService {
       'CANCELLED',
       'change_request.cancelled',
     );
+    if (record.kind === 'SECRET_ROTATION') await this.closeRotation(this.repos, record, new Date());
     return this.get(caller, id);
   }
 
@@ -1077,6 +1083,62 @@ export class ChangeRequestsService {
       });
     }
     return this.get(caller, id);
+  }
+
+  /**
+   * Hands an approved rotation to its worker, inside the approving
+   * transaction: the rotation leaves AWAITING_APPROVAL and the request closes
+   * as APPLIED, naming it. Returns false when the rotation is gone or was
+   * cancelled meanwhile; the request then closes as FAILED. The worker reads
+   * this request again before it does anything.
+   */
+  private async releaseRotation(
+    repos: Repositories,
+    approver: ProjectCaller,
+    record: ChangeRequestRecord,
+    now: Date,
+  ): Promise<boolean> {
+    const payload = record.payload as { rotationId?: unknown };
+    const rotationId = typeof payload.rotationId === 'string' ? payload.rotationId : null;
+    await repos.changeRequests.transition(record.id, ['APPROVED'], 'EXECUTING', { now });
+    const released =
+      rotationId !== null && (await repos.rotations.approvalReleased(rotationId, now));
+    await repos.changeRequests.transition(
+      record.id,
+      ['EXECUTING'],
+      released ? 'APPLIED' : 'FAILED',
+      {
+        now,
+        appliedById: approver.principal.userId,
+        outcome: released
+          ? { rotationId }
+          : { code: 'ROTATION_NOT_AUTHORIZED', message: 'The rotation was cancelled or removed' },
+      },
+    );
+    await this.audit(
+      repos,
+      approver,
+      record,
+      released ? 'rotation.approved' : 'change_request.failed',
+      { rotationId },
+      released ? 'SUCCESS' : 'FAILURE',
+    );
+    return released;
+  }
+
+  /** A rotation whose request was rejected or withdrawn stops waiting. */
+  private async closeRotation(
+    repos: Repositories,
+    record: ChangeRequestRecord,
+    now: Date,
+  ): Promise<void> {
+    const rotationId = (record.payload as { rotationId?: unknown }).rotationId;
+    if (typeof rotationId !== 'string') return;
+    await repos.rotations.cancel(rotationId, {
+      now,
+      errorCode: 'ROTATION_APPROVAL_MISSING',
+      errorMessage: 'The approval request was closed without an approval',
+    });
   }
 
   /**
@@ -1165,6 +1227,7 @@ export class ChangeRequestsService {
       const now = new Date();
       if (decision === 'REJECTED') {
         await repos.changeRequests.transition(id, ['PENDING_REVIEW'], 'REJECTED', { now });
+        if (record.kind === 'SECRET_ROTATION') await this.closeRotation(repos, record, now);
         await this.audit(repos, caller, record, 'change_request.rejected', {
           revision: record.revision,
         });
@@ -1184,6 +1247,10 @@ export class ChangeRequestsService {
         now,
         requiredApprovals: needed,
       });
+      if (record.kind === 'SECRET_ROTATION') {
+        const released = await this.releaseRotation(repos, caller, decided, now);
+        return { status: released ? ('RELEASED' as const) : ('FAILED' as const), record };
+      }
       if (record.kind !== 'ACCESS_GRANT') return { status: 'APPROVED' as const, record };
       // An access request has nothing left to decide once it is approved.
       const granted = await this.temporaryAccess.execute(repos, caller, decided, now);
@@ -1227,8 +1294,19 @@ export class ChangeRequestsService {
       case 'APPLIED':
         await event(NOTIFICATION_TYPES.changeApproved, 'Your access request was approved');
         break;
+      case 'RELEASED':
+        await event(
+          NOTIFICATION_TYPES.changeApproved,
+          'Your rotation was approved and is starting',
+        );
+        break;
       case 'FAILED':
-        await event(NOTIFICATION_TYPES.changeFailed, 'Your access request could not be granted');
+        await event(
+          NOTIFICATION_TYPES.changeFailed,
+          record.kind === 'SECRET_ROTATION'
+            ? 'Your rotation was approved but could no longer start'
+            : 'Your access request could not be granted',
+        );
         break;
       case 'COUNTED':
         break;

@@ -65,7 +65,7 @@ export default defineConfig({
       name: 'auth-flows',
       dependencies: ['warmup'],
       testMatch:
-        /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals)\.spec\.ts/,
+        /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
@@ -109,6 +109,8 @@ export default defineConfig({
         ENCRYPTION_PROVIDER: 'local',
         ENCRYPTION_LOCAL_KEYRING: e2eKeyring,
         VERCEL_API_URL: `http://localhost:${String(VERCEL_STANDIN_PORT)}`,
+        // Rotations are picked up by a polling worker; the default wait is too long for a spec.
+        LIFECYCLE_WORKER_POLL_SECONDS: '1',
       },
       reuseExistingServer: false,
       timeout: 60_000,

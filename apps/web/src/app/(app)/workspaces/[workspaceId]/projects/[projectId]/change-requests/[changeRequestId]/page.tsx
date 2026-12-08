@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { ChangeRequestComments } from '@/features/collaboration/change-request-comments';
 import { ChangeRequestDetail } from '@/features/collaboration/change-request-detail';
 import { changeRequestHref } from '@/features/collaboration/format';
+import { rotationHref } from '@/features/lifecycle/format';
 import { withApi } from '@/lib/api/server-api';
 import { handleApiFailure } from '@/lib/workspaces/server';
 
@@ -30,6 +31,18 @@ export default async function ChangeRequestPage({
     ),
   ]);
 
+  const rotationLink = request.rotation
+    ? {
+        href: rotationHref(
+          workspaceId,
+          projectId,
+          request.environment.id,
+          request.rotation.rotationId,
+        ),
+        label: 'View the rotation',
+      }
+    : null;
+
   return (
     <div className="flex flex-col gap-5">
       <nav aria-label="Back" className="flex flex-wrap gap-x-4 text-sm">
@@ -46,7 +59,12 @@ export default async function ChangeRequestPage({
           All requests in {request.project.name}
         </Link>
       </nav>
-      <ChangeRequestDetail workspaceId={workspaceId} request={request} activity={activity} />
+      <ChangeRequestDetail
+        workspaceId={workspaceId}
+        request={request}
+        activity={activity}
+        {...(rotationLink ? { rotationLink } : {})}
+      />
       <ChangeRequestComments
         workspaceId={workspaceId}
         projectId={projectId}

@@ -50,6 +50,10 @@ export const PERMISSIONS = {
   'integration:read': 'View integrations',
   'integration:manage': 'Configure integrations and sync jobs',
   'rotation_policy:manage': 'Configure secret rotation policies',
+  'secret:rotate':
+    'Replace a credential through a rotation (the replacement is created or supplied, never shown)',
+  'security_alert:manage':
+    'Acknowledge, assign and resolve security alerts and tune detection rules',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -77,6 +81,7 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permiss
   'secret:export',
   'secret:runtime',
   'secret:share',
+  'secret:rotate',
   'service_identity:manage',
   'access_policy:manage',
   'change_request:apply',

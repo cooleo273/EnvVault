@@ -18,7 +18,12 @@ export const CHANGE_REQUEST_STATUSES = [
 export type ChangeRequestStatus = (typeof CHANGE_REQUEST_STATUSES)[number];
 
 /** What a request asks for. One request system carries every kind. */
-export const CHANGE_REQUEST_KINDS = ['SECRET_CHANGE', 'SNAPSHOT_RESTORE', 'ACCESS_GRANT'] as const;
+export const CHANGE_REQUEST_KINDS = [
+  'SECRET_CHANGE',
+  'SNAPSHOT_RESTORE',
+  'ACCESS_GRANT',
+  'SECRET_ROTATION',
+] as const;
 export type ChangeRequestKind = (typeof CHANGE_REQUEST_KINDS)[number];
 
 export const SECRET_CHANGE_OPERATIONS = [
@@ -112,6 +117,7 @@ export const REVIEW_PERMISSION_OF: Readonly<
   SECRET_CHANGE: 'change_request:review',
   SNAPSHOT_RESTORE: 'change_request:review',
   ACCESS_GRANT: 'access_policy:manage',
+  SECRET_ROTATION: 'change_request:review',
 };
 
 /** The permission whoever applies an approved request of each kind must hold. */
@@ -121,4 +127,6 @@ export const APPLY_PERMISSION_OF: Readonly<
   SECRET_CHANGE: 'change_request:apply',
   SNAPSHOT_RESTORE: 'change_request:apply',
   ACCESS_GRANT: 'access_policy:manage',
+  // Never applied by a person: approval hands the rotation to the engine.
+  SECRET_ROTATION: 'change_request:apply',
 };

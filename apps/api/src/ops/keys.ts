@@ -363,6 +363,14 @@ export async function keysRetire(
       `${String(credentials)} integration tokens still use v${String(options.version)}. Replace each token in its integration first; retiring would leave them unreadable.`,
     );
   }
+  const staged = await createRepositories(ops.db).rotations.stagedEnvelopes(
+    String(options.version),
+  );
+  if (staged !== 0) {
+    throw new OpsError(
+      `${String(staged)} credential rotations hold a replacement encrypted with v${String(options.version)}. Let them finish or cancel them first.`,
+    );
+  }
   const proposals = await createRepositories(ops.db).keyMaintenance.changeRequestEnvelopes();
   if (proposals !== 0) {
     throw new OpsError(

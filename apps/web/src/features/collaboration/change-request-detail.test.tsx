@@ -81,6 +81,7 @@ function request(overrides: Partial<ChangeRequest> = {}): ChangeRequest {
       },
     ],
     snapshot: null,
+    rotation: null,
     access: null,
     reviewers: [
       { user: BO, assignedAt: '2026-12-06T10:00:00.000Z', decision: 'APPROVED', eligible: true },
@@ -281,6 +282,50 @@ describe('ChangeRequestDetail', () => {
         { reviewerIds: [BO.id, ADA.id] },
       );
     });
+  });
+});
+
+describe('ChangeRequestDetail for a credential rotation', () => {
+  const rotation = (overrides: Partial<ChangeRequest> = {}) =>
+    request({
+      kind: 'SECRET_ROTATION',
+      title: 'Rotate API_TOKEN',
+      description: null,
+      items: [],
+      summary: { counts: { SECRET_ROTATION: 1 }, keys: ['API_TOKEN'], truncated: false },
+      ...overrides,
+    });
+
+  it('names the credential and links to the rotation instead of listing a diff', () => {
+    render(
+      <ChangeRequestDetail
+        workspaceId="w"
+        request={rotation()}
+        activity={{ items: [] }}
+        rotationLink={{ href: '/workspaces/w/rotation', label: 'View the rotation' }}
+      />,
+    );
+    expect(screen.getByText('Credential rotation', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Proposed changes' })).not.toBeInTheDocument();
+    const section = screen.getByTestId('rotation-request');
+    expect(within(section).getByText('API_TOKEN')).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: 'View the rotation' })).toHaveAttribute(
+      'href',
+      '/workspaces/w/rotation',
+    );
+    expect(screen.getByText(/nobody applies it by hand/)).toBeInTheDocument();
+  });
+
+  it('never offers Apply, whatever the viewer flags say', () => {
+    renderDetail(rotation({ status: 'APPROVED', viewer: { ...NOBODY, canApply: true } }));
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+  });
+
+  it('words the applied state as approved and released', () => {
+    renderDetail(rotation({ status: 'APPLIED', appliedAt: '2026-12-07T10:00:00.000Z' }));
+    expect(screen.getByTestId('change-request-status')).toHaveTextContent('Approved and released');
+    expect(screen.getByText('Released')).toBeInTheDocument();
+    expect(screen.getByText(/the rotation was released to run/)).toBeInTheDocument();
   });
 });
 

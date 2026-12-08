@@ -13,7 +13,7 @@ import { StatusBadge } from '@/components/feedback/status-badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { CHANGE_REQUEST_STATUS, INBOX_TABS, operationLabel, personName, when } from './format';
+import { INBOX_TABS, operationLabel, personName, requestStatus, when } from './format';
 
 export interface InboxPage {
   items: ApprovalInboxItem[];
@@ -89,8 +89,8 @@ const columns: DataTableColumn<ApprovalInboxItem>[] = [
     header: 'Status',
     cell: (item) => (
       <StatusBadge
-        tone={CHANGE_REQUEST_STATUS[item.status].tone}
-        label={CHANGE_REQUEST_STATUS[item.status].label}
+        tone={requestStatus(item.operation, item.status).tone}
+        label={requestStatus(item.operation, item.status).label}
       />
     ),
   },

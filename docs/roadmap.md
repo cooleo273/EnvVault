@@ -203,14 +203,65 @@ Not in 6:
   machine identities).
 - The two Phase 6 migrations are not applied to any Neon branch.
 
+## Phase 7 (implemented)
+
+On `phase-7/secret-lifecycle-monitoring`, branched from the Phase 6 commit:
+
+- Lifecycle policies per secret: category, owner, recorded expiry with its source, rotation
+  interval, warning thresholds, grace period, approval, automatic rotation (off by default)
+  and recipients, with explicit inheritance from environment defaults.
+- Status calculated on read from the recorded expiry and the rotation history. An unknown
+  expiry stays `UNKNOWN`.
+- A rotation provider framework with a complete mock provider for development and tests, a
+  manual provider, and a labelled scaffold for a real issuer that performs no request.
+- A rotation engine with eight recorded steps on its own durable job tables: leases,
+  heartbeats, bounded backoff, recovery of abandoned work, and `NEEDS_ATTENTION` where a
+  provider's answer leaves the outcome unknown. The previous credential is revoked last.
+- Rotation approvals through change requests of kind `SECRET_ROTATION`; scheduled rotations
+  on protected environments always wait for one.
+- Scheduling with one rotation per due date, and expiry warnings once per threshold.
+- Credential verification with six honest results.
+- Synchronisation of listed deployment targets through the Phase 5B and 5C jobs.
+- Security alerts: seven event types from the lifecycle and eight detection rules over the
+  audit log, with deduplication, assignment, acknowledgement, resolution and escalation.
+- Lifecycle dashboard, credential lifecycle page, rotation details page and security
+  monitoring dashboard.
+- Twelve notification types in two new preference categories.
+- TypeScript SDK methods for every new route.
+- Docs: [security/credential-lifecycle.md](security/credential-lifecycle.md),
+  [security/credential-rotation.md](security/credential-rotation.md),
+  [security/security-monitoring.md](security/security-monitoring.md),
+  [security/rotation-recovery.md](security/rotation-recovery.md).
+
+Not in 7:
+
+- An adapter for any real credential issuer. None was written because none could be verified
+  against an issuer's documentation with an authorized account.
+- Verification that running applications adopted a rotated value.
+- Email or chat delivery of alerts.
+- Detection rules defined by users, and correlation across accounts.
+- CLI commands and Python SDK methods for the new routes (they need a person's session).
+- A separate worker deployment; the lifecycle worker runs inside the API process.
+- The two Phase 7 migrations are not applied to any Neon branch.
+
+## Open issues carried from Phase 6
+
+Recorded on 2026-12-08. None of these block Phase 7.
+
+| Issue                                                   | State                                                                                                                                                                                                                                                                            | What closes it                                                                                                                                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Snapshot restore and the request outcome are not atomic | Open. `applySnapshot` in `change-request-executor.service.ts` lets the restore commit, then records `APPLIED` in a second transaction. A crash between the two leaves the request in `EXECUTING`, and the sweeper later marks it `FAILED` although the restore happened.         | Run the restore and the outcome in one transaction, or have the sweeper check whether the restore committed before failing the request. Add a test that stops between the two. |
+| Dependency audit reports critical and high advisories   | Open. `pnpm audit --prod` on 2026-12-08: 1 critical, 3 high, 9 moderate. The critical and two high are `cross-spawn` below 7.1.1 in `apps/cli` (Windows command injection). The third high is `effect` at or below 3.22.0, pulled in through `@neondatabase/auth` in `apps/web`. | Raise `cross-spawn` to 7.1.1 or later, override `effect` to 3.22.1 or later, rerun the audit.                                                                                  |
+| Full database suite not rerun after its test fix        | Closed. Rerun on 2026-12-08 on its own: 201 of 201 integration tests and 36 of 36 unit tests pass.                                                                                                                                                                               | Nothing.                                                                                                                                                                       |
+| Four API integration tests skipped                      | Explained. Two in `cli-docker.int-spec.ts` need `INTEGRATION_TEST_DOCKER=1`. Two in `integration-signal.int-spec.ts` need `INTEGRATION_TEST_REDIS_URL`. They are opt in by design and were not run locally.                                                                      | Run both once with Docker and a local Redis, and confirm CI sets the two variables.                                                                                            |
+| Intermittent Next.js startup failures                   | Diagnosed. Next.js 16.4.1 has a published advisory. Its CLI sometimes stops `next dev` or `next build` at startup to print an upgrade notice, with exit code 1. The same command works when repeated.                                                                            | Upgrade Next.js to a patched release and rerun the web tests.                                                                                                                  |
+
 ## Later phases
 
 The outlines below are placeholders until each phase is specified.
 
 - **5, Further deployment integrations.** Delivering configuration to hosting and
   deployment platforms with machine identities.
-- **7, Monitoring and rotation.** Secret rotation policies and operational
-  monitoring.
 - **8, Enterprise features.** Managed KMS, SSO and organisation controls.
 - **9, Deployment and release.** Running EnvVault in production.
 

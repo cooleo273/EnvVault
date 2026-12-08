@@ -408,3 +408,55 @@ Remaining risks:
 5. Deciding a request does not need step up. Applying on a protected environment does.
 6. Project admins can review on protected environments. Separation rests on the requester
    check and on `change_request:apply` needing a direct grant.
+
+## 16. Phase 7: lifecycle, rotation and security monitoring
+
+New surfaces: a worker that changes credentials without a person present, calls to credential
+issuers, replacements held encrypted between creation and storage, and alerts derived from the
+audit log.
+
+| Risk                                                       | Control                                                                                                                    | Test                                                  |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Old credential revoked before the new one works            | Revocation is the last step, only after a `VALID` validation, storage, synchronisation of every target and activation      | `lifecycle.int-spec.ts`                               |
+| Bad replacement stored                                     | A replacement that is not `VALID` is never stored; the secret keeps its version                                            | `lifecycle.int-spec.ts`                               |
+| Credential created twice after a lost response             | Creation is repeated only where the provider deduplicates or the orphan was found and revoked; otherwise `NEEDS_ATTENTION` | `lifecycle.int-spec.ts`                               |
+| Two rotations of one credential                            | Partial unique index over active rotations; scheduled slots carry a unique idempotency key                                 | `lifecycle.int-spec.ts`, `lifecycle.test.ts`          |
+| Two workers running one rotation                           | Claim with `SKIP LOCKED`, lease, every write conditional on the lease                                                      | both                                                  |
+| Worker dies mid step                                       | In flight mark per attempt; recovery retries repeatable steps and stops on unrepeatable ones                               | `lifecycle.int-spec.ts`                               |
+| Timer bypassing approval on a protected environment        | Scheduled rotations there always wait for approval; the worker verifies the approved change request itself                 | `lifecycle.int-spec.ts`                               |
+| Rotation row forced to `QUEUED` in the database            | The worker reads the change request (kind, `APPLIED`, workspace, payload naming the rotation) before any step              | `lifecycle.int-spec.ts`                               |
+| Self approved rotation                                     | Phase 6 rules apply: requester cannot review; `apply` is refused for this kind                                             | `lifecycle.int-spec.ts`                               |
+| Requester lost access while the rotation waited            | Access read again at the start of every attempt                                                                            | `lifecycle.int-spec.ts`                               |
+| Rotation used to read or replace a value without the right | `secret:rotate` returns no value; a manual value needs `secret:write` too; refusals are audited                            | `lifecycle.int-spec.ts`                               |
+| Rotation used to export to a target without the right      | Targets need the requester's `secret:read` and `secret:export`; targets of another environment are refused                 | `lifecycle.int-spec.ts`                               |
+| SSRF through provider settings                             | Settings are a flat map validated per adapter; unknown keys are refused; no field holds a URL or host                      | `lifecycle.int-spec.ts`, `lifecycle.test.ts` (shared) |
+| Values in rotations, audit, alerts, notifications or logs  | Replacements are sealed on arrival; metadata holds ids, names, numbers and codes; provider errors never reach a record     | `lifecycle.int-spec.ts` (scans every table)           |
+| Staged replacement left behind                             | Cleared in the storing transaction; a constraint refuses a failed or cancelled rotation that still holds one               | `lifecycle.test.ts`                                   |
+| Key version retired while a staged replacement needs it    | `keys:retire` counts staged replacements per key version and refuses                                                       | `key-operations.int-spec.ts`                          |
+| Invented expiry dates                                      | Expiry comes only from a person or a provider; a missing date is `UNKNOWN`; SQL and shared code are compared               | `lifecycle.test.ts` (both packages)                   |
+| Automatic rotation switched on by accident                 | Off by default; a constraint allows it only for managed policies; turning it on needs `secret:rotate`                      | both                                                  |
+| Outage from a provider without overlap                     | Needs explicit `acceptDowntime`; never started by the schedule                                                             | `lifecycle.int-spec.ts`                               |
+| Alert floods                                               | One alert per dedupe key (unique index); signals keyed by window; notifications deduplicated                               | both                                                  |
+| Automatic punishment from a weak heuristic                 | Alerts change nothing: no revocation, block or rotation follows from one                                                   | `lifecycle.int-spec.ts`                               |
+| Cross tenant alerts, policies and rotations                | Scoped lookups; composite foreign keys; `404` outside the caller's workspace                                               | both                                                  |
+| Mock provider reachable in production                      | Disabled when `NODE_ENV` is `production`; policies naming it are refused                                                   | `providers.spec.ts`                                   |
+
+Remaining risks:
+
+1. No adapter for a real issuer exists. Managed rotation was exercised against the mock
+   provider only, so the framework's behaviour against real provider failures is untested.
+2. Manual rotation trusts the person: the replacement is not validated and the previous
+   credential is not revoked by EnvVault.
+3. Adoption of a rotated value by running applications is not verified. `SYNCED` means the
+   deployment provider accepted the write.
+4. A synchronisation job copies its whole mapping, so a rotation can carry unrelated pending
+   changes of the environment to the target.
+5. A scheduled rotation runs in the name of the person who last edited the policy. When that
+   person leaves, the schedule stops and raises an alert until someone else saves the policy.
+6. Detection rules are simple counters per actor with default thresholds that were not
+   calibrated on real usage. They will produce false positives and miss coordinated activity.
+7. The lifecycle worker runs inside the API process. A long provider call holds one of its
+   concurrency slots; there is no separate worker deployment yet.
+8. An expiry typed by a person is not checked against the issuer.
+9. Verifying a managed credential decrypts it inside the API to hand it to the adapter. An
+   adapter for a real issuer must be reviewed for what it sends and logs.

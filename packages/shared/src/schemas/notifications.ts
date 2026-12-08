@@ -13,6 +13,8 @@ export const NOTIFICATION_CATEGORIES = [
   'change_requests',
   'temporary_access',
   'secret_sharing',
+  'credential_lifecycle',
+  'security_alerts',
 ] as const;
 export const notificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 export type NotificationCategory = z.infer<typeof notificationCategorySchema>;
@@ -45,6 +47,18 @@ export const NOTIFICATION_TYPES = {
   secretShared: 'secret_share.created',
   shareRetrieved: 'secret_share.retrieved',
   shareExpired: 'secret_share.expired',
+  credentialExpiring: 'credential.expiring',
+  credentialExpired: 'credential.expired',
+  rotationApprovalRequired: 'rotation.approval_required',
+  rotationStarted: 'rotation.started',
+  rotationCompleted: 'rotation.completed',
+  rotationFailed: 'rotation.failed',
+  rotationValidationFailed: 'rotation.validation_failed',
+  rotationRevocationFailed: 'rotation.revocation_failed',
+  rotationSyncIncomplete: 'rotation.sync_incomplete',
+  securityAlert: 'security.alert',
+  securityAlertEscalated: 'security.alert_escalated',
+  securityAlertAssigned: 'security.alert_assigned',
 } as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
@@ -76,6 +90,18 @@ export const NOTIFICATION_CATEGORY_OF: Record<NotificationType, NotificationCate
   [NOTIFICATION_TYPES.secretShared]: 'secret_sharing',
   [NOTIFICATION_TYPES.shareRetrieved]: 'secret_sharing',
   [NOTIFICATION_TYPES.shareExpired]: 'secret_sharing',
+  [NOTIFICATION_TYPES.credentialExpiring]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.credentialExpired]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationApprovalRequired]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationStarted]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationCompleted]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationFailed]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationValidationFailed]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationRevocationFailed]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.rotationSyncIncomplete]: 'credential_lifecycle',
+  [NOTIFICATION_TYPES.securityAlert]: 'security_alerts',
+  [NOTIFICATION_TYPES.securityAlertEscalated]: 'security_alerts',
+  [NOTIFICATION_TYPES.securityAlertAssigned]: 'security_alerts',
 };
 
 export const notificationSchema = z.object({

@@ -355,6 +355,8 @@ export const changeRequestSchema = changeRequestSummarySchema.extend({
       reason: z.string(),
     })
     .nullable(),
+  /** The rotation a SECRET_ROTATION request releases when approved. */
+  rotation: z.object({ rotationId: z.uuid() }).nullable(),
   reviewers: z.array(
     z.object({
       user: userRef,

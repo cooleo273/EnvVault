@@ -25,53 +25,62 @@ model User {
   /// re-checked against memberships before it is used.
   lastWorkspaceId String?    @map("last_workspace_id") @db.Uuid
 
-  workspacesCreated            Workspace[]                   @relation("WorkspaceCreatedBy")
+  workspacesCreated            Workspace[]                    @relation("WorkspaceCreatedBy")
   memberships                  WorkspaceMembership[]
-  invitationsSent              WorkspaceInvitation[]         @relation("InvitationInvitedBy")
-  invitationsAccepted          WorkspaceInvitation[]         @relation("InvitationAcceptedBy")
-  secretsCreated               Secret[]                      @relation("SecretCreatedByUser")
-  secretsUpdated               Secret[]                      @relation("SecretUpdatedByUser")
-  secretsDeleted               Secret[]                      @relation("SecretDeletedByUser")
-  secretVersionsCreated        SecretVersion[]               @relation("SecretVersionCreatedByUser")
-  rotationPoliciesCreated      SecretRotationPolicy[]        @relation("RotationPolicyCreatedBy")
-  serviceIdentitiesCreated     ServiceIdentity[]             @relation("ServiceIdentityCreatedBy")
-  serviceIdentitiesDisabled    ServiceIdentity[]             @relation("ServiceIdentityDisabledBy")
-  serviceIdentitiesRetired     ServiceIdentity[]             @relation("ServiceIdentityRetiredBy")
-  serviceCredentialsCreated    ServiceCredential[]           @relation("ServiceCredentialCreatedBy")
-  serviceCredentialsRevoked    ServiceCredential[]           @relation("ServiceCredentialRevokedBy")
-  accessPoliciesCreated        AccessPolicy[]                @relation("AccessPolicyCreatedBy")
-  changeRequestsRequested      ChangeRequest[]               @relation("ChangeRequestRequestedBy")
-  changeRequestsApplied        ChangeRequest[]               @relation("ChangeRequestAppliedBy")
+  invitationsSent              WorkspaceInvitation[]          @relation("InvitationInvitedBy")
+  invitationsAccepted          WorkspaceInvitation[]          @relation("InvitationAcceptedBy")
+  secretsCreated               Secret[]                       @relation("SecretCreatedByUser")
+  secretsUpdated               Secret[]                       @relation("SecretUpdatedByUser")
+  secretsDeleted               Secret[]                       @relation("SecretDeletedByUser")
+  secretVersionsCreated        SecretVersion[]                @relation("SecretVersionCreatedByUser")
+  rotationPoliciesCreated      SecretRotationPolicy[]         @relation("RotationPolicyCreatedBy")
+  rotationPoliciesOwned        SecretRotationPolicy[]         @relation("RotationPolicyOwner")
+  rotationPoliciesUpdated      SecretRotationPolicy[]         @relation("RotationPolicyUpdatedBy")
+  lifecycleDefaultsUpdated     EnvironmentLifecycleDefaults[] @relation("LifecycleDefaultsUpdatedBy")
+  rotationsRequested           CredentialRotation[]           @relation("CredentialRotationRequestedBy")
+  detectionRulesUpdated        SecurityDetectionRule[]        @relation("DetectionRuleUpdatedBy")
+  securityAlertsAbout          SecurityAlert[]                @relation("SecurityAlertSubject")
+  securityAlertsAssigned       SecurityAlert[]                @relation("SecurityAlertAssignee")
+  securityAlertsAcknowledged   SecurityAlert[]                @relation("SecurityAlertAcknowledgedBy")
+  securityAlertsResolved       SecurityAlert[]                @relation("SecurityAlertResolvedBy")
+  serviceIdentitiesCreated     ServiceIdentity[]              @relation("ServiceIdentityCreatedBy")
+  serviceIdentitiesDisabled    ServiceIdentity[]              @relation("ServiceIdentityDisabledBy")
+  serviceIdentitiesRetired     ServiceIdentity[]              @relation("ServiceIdentityRetiredBy")
+  serviceCredentialsCreated    ServiceCredential[]            @relation("ServiceCredentialCreatedBy")
+  serviceCredentialsRevoked    ServiceCredential[]            @relation("ServiceCredentialRevokedBy")
+  accessPoliciesCreated        AccessPolicy[]                 @relation("AccessPolicyCreatedBy")
+  changeRequestsRequested      ChangeRequest[]                @relation("ChangeRequestRequestedBy")
+  changeRequestsApplied        ChangeRequest[]                @relation("ChangeRequestAppliedBy")
   changeApprovals              ChangeApproval[]
-  changeReviewAssignments      ChangeRequestReviewer[]       @relation("ChangeRequestReviewerUser")
-  changeReviewersAssigned      ChangeRequestReviewer[]       @relation("ChangeRequestReviewerAssignedBy")
-  changeCommentsWritten        ChangeRequestComment[]        @relation("ChangeRequestCommentAuthor")
-  changeCommentsResolved       ChangeRequestComment[]        @relation("ChangeRequestCommentResolvedBy")
-  changeCommentsDeleted        ChangeRequestComment[]        @relation("ChangeRequestCommentDeletedBy")
-  temporaryAccessGrants        TemporaryAccessGrant[]        @relation("TemporaryAccessGrantUser")
-  temporaryAccessGranted       TemporaryAccessGrant[]        @relation("TemporaryAccessGrantGrantedBy")
-  temporaryAccessRevoked       TemporaryAccessGrant[]        @relation("TemporaryAccessGrantRevokedBy")
-  secretSharesReceived         SecretShare[]                 @relation("SecretShareRecipient")
-  secretSharesCreated          SecretShare[]                 @relation("SecretShareCreatedBy")
-  secretSharesRevoked          SecretShare[]                 @relation("SecretShareRevokedBy")
+  changeReviewAssignments      ChangeRequestReviewer[]        @relation("ChangeRequestReviewerUser")
+  changeReviewersAssigned      ChangeRequestReviewer[]        @relation("ChangeRequestReviewerAssignedBy")
+  changeCommentsWritten        ChangeRequestComment[]         @relation("ChangeRequestCommentAuthor")
+  changeCommentsResolved       ChangeRequestComment[]         @relation("ChangeRequestCommentResolvedBy")
+  changeCommentsDeleted        ChangeRequestComment[]         @relation("ChangeRequestCommentDeletedBy")
+  temporaryAccessGrants        TemporaryAccessGrant[]         @relation("TemporaryAccessGrantUser")
+  temporaryAccessGranted       TemporaryAccessGrant[]         @relation("TemporaryAccessGrantGrantedBy")
+  temporaryAccessRevoked       TemporaryAccessGrant[]         @relation("TemporaryAccessGrantRevokedBy")
+  secretSharesReceived         SecretShare[]                  @relation("SecretShareRecipient")
+  secretSharesCreated          SecretShare[]                  @relation("SecretShareCreatedBy")
+  secretSharesRevoked          SecretShare[]                  @relation("SecretShareRevokedBy")
   secretShareAccesses          SecretShareAccess[]
   integrationsCreated          IntegrationConnection[]
   notifications                Notification[]
   notificationPreferences      NotificationPreference[]
   integrationApprovalDecisions IntegrationApprovalDecision[]
-  integrationApprovals         IntegrationApproval[]         @relation("IntegrationApprovalRequestedBy")
-  automationRulesCreated       IntegrationAutomationRule[]   @relation("AutomationRuleCreatedBy")
-  automationRulesUpdated       IntegrationAutomationRule[]   @relation("AutomationRuleUpdatedBy")
-  automationPoliciesApproved   IntegrationAutomationRule[]   @relation("AutomationRulePolicyApprovedBy")
+  integrationApprovals         IntegrationApproval[]          @relation("IntegrationApprovalRequestedBy")
+  automationRulesCreated       IntegrationAutomationRule[]    @relation("AutomationRuleCreatedBy")
+  automationRulesUpdated       IntegrationAutomationRule[]    @relation("AutomationRuleUpdatedBy")
+  automationPoliciesApproved   IntegrationAutomationRule[]    @relation("AutomationRulePolicyApprovedBy")
   tokenRevocation              AuthTokenRevocation?
   stepUpGrants                 AuthStepUpGrant[]
-  lastWorkspace                Workspace?                    @relation("UserLastWorkspace", fields: [lastWorkspaceId], references: [id], onDelete: SetNull)
-  projectsCreated              Project[]                     @relation("ProjectCreatedBy")
-  environmentsCreated          Environment[]                 @relation("EnvironmentCreatedBy")
+  lastWorkspace                Workspace?                     @relation("UserLastWorkspace", fields: [lastWorkspaceId], references: [id], onDelete: SetNull)
+  projectsCreated              Project[]                      @relation("ProjectCreatedBy")
+  environmentsCreated          Environment[]                  @relation("EnvironmentCreatedBy")
   projectFavorites             ProjectFavorite[]
   projectVisits                ProjectVisit[]
-  validationRulesCreated       ConfigurationValidationRule[] @relation("ValidationRuleCreatedBy")
-  validationRulesUpdated       ConfigurationValidationRule[] @relation("ValidationRuleUpdatedBy")
+  validationRulesCreated       ConfigurationValidationRule[]  @relation("ValidationRuleCreatedBy")
+  validationRulesUpdated       ConfigurationValidationRule[]  @relation("ValidationRuleUpdatedBy")
   snapshotsCreated             EnvironmentSnapshot[]
 
   retentionPoliciesUpdated RetentionPolicy[]   @relation("RetentionPolicyUpdatedBy")
@@ -151,6 +160,8 @@ model Workspace {
   auditEvents            AuditEvent[]
   integrationConnections IntegrationConnection[]
   notifications          Notification[]
+  securityDetectionRules SecurityDetectionRule[]
+  securityAlerts         SecurityAlert[]
 
   retentionPolicy RetentionPolicy?
   maintenanceJobs MaintenanceJob[]

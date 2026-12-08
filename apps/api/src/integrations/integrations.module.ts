@@ -34,6 +34,6 @@ import { SyncSignal } from './sync-signal.service.js';
     EnvironmentAccessService,
     vercelClientFactoryProvider,
   ],
-  exports: [IntegrationWorkerService, SyncEngine, AutomationService],
+  exports: [IntegrationWorkerService, SyncEngine, AutomationService, IntegrationSyncService],
 })
 export class IntegrationsModule {}

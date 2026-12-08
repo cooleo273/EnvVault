@@ -148,6 +148,9 @@ src/
   collaboration/          CollaborationModule: change requests, the executor, comments,
                           the approval inbox, temporary access, secret shares and their
                           sweep; writes go through SecretVault and SnapshotService
+  lifecycle/              LifecycleModule: lifecycle policies and status, rotation
+                          requests, the rotation engine and its worker, provider adapters,
+                          expiry warnings, detection rules and security alerts
 ```
 
 New domains (workspaces, projects, environments, secrets) are added as feature modules
@@ -352,6 +355,47 @@ Details: [collaboration/change-requests.md](collaboration/change-requests.md),
 [collaboration/approvals.md](collaboration/approvals.md),
 [collaboration/temporary-access.md](collaboration/temporary-access.md),
 [collaboration/secret-sharing.md](collaboration/secret-sharing.md).
+
+### 4.13 Secret lifecycle, rotation and monitoring (Phase 7)
+
+One module, `lifecycle/`. Like `collaboration/` it owns no cryptography and no authorization
+rules of its own:
+
+| Concern                 | Reuses                                                                     |
+| ----------------------- | -------------------------------------------------------------------------- |
+| Encrypting replacements | `SecretVault.seal`, sealed for the version id the replacement becomes      |
+| Storing a rotated value | `SecretRepository.update`, the same path as any change of a secret         |
+| Approval                | Change requests of kind `SECRET_ROTATION` and the Phase 6 decision rules   |
+| Synchronisation         | `IntegrationSyncService`, as ordinary Phase 5B and 5C jobs                 |
+| Background access       | `backgroundCaller` and `backgroundEnvironment` from the integration worker |
+| Notifications           | `NotificationsService`, with two new preference categories                 |
+| Rate limits, step up    | `SensitiveRateLimiter` with one new action; the existing step up check     |
+
+Three parts:
+
+1. **Status** is calculated, not stored. Health comes from the recorded expiry on every read;
+   workflow comes from the credential's rotations. The same rule exists in
+   `@envvault/shared` and as SQL in `LifecycleRepository`, and a test compares them.
+2. **The rotation engine** runs a rotation as eight recorded steps (authorize, create,
+   validate, store, synchronise, activate, revoke, complete). Its durability mirrors the
+   integration worker without sharing its tables: a claim with `FOR UPDATE SKIP LOCKED`, a
+   renewed lease, writes conditional on the lease, an in flight mark around each provider
+   call, bounded backoff and recovery of abandoned work. The previous credential is revoked
+   only in the last step. A provider answer that leaves the outcome unknown stops the rotation
+   for a person (`NEEDS_ATTENTION`) unless repeating is provably safe.
+3. **The monitor** runs on the same worker pass: it queues due schedules (one per due date,
+   by a unique idempotency key), sends expiry warnings once per threshold, evaluates detection
+   rules over the audit log and escalates unattended alerts.
+
+Provider adapters implement one interface and are registered in code. A policy can only name
+a registered key and settings the adapter declares, so no request goes to an address a user
+typed. A mock adapter (disabled in production) and an unavailable scaffold ship; no adapter
+for a real issuer exists yet.
+
+Details: [security/credential-lifecycle.md](security/credential-lifecycle.md),
+[security/credential-rotation.md](security/credential-rotation.md),
+[security/security-monitoring.md](security/security-monitoring.md),
+[security/rotation-recovery.md](security/rotation-recovery.md).
 
 ## 5. Web (apps/web)
 

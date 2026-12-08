@@ -4,7 +4,7 @@ A centralized environment variable and secrets management platform for developer
 teams and enterprises: workspaces, projects, unlimited custom environments, and
 encrypted, versioned, audited secrets.
 
-> **Status: Phase 6 (approvals, collaboration, temporary access and secret sharing).**
+> **Status: Phase 7 (secret lifecycle, credential rotation and security monitoring).**
 > Authentication runs on **Neon Auth**. Workspaces, members and invitations (Phase 1), and
 > projects, custom environments and per environment access (Phase 2), are implemented.
 > Phase 3A added envelope encryption (AES-256-GCM, one data key per secret version); Phase 3B
@@ -24,6 +24,10 @@ encrypted, versioned, audited secrets.
 > Phase 6 adds reviewed change requests with multiple approvers, comments, an approval inbox,
 > temporary access that ends by itself, and expiring shares of single values. See
 > [docs/collaboration](docs/collaboration/change-requests.md).
+> Phase 7 adds lifecycle policies with expiry tracking, credential rotation on a durable
+> worker with a provider framework (a mock provider only; no real issuer yet), rotation
+> approvals, and security alerts built from the audit log. See
+> [docs/security](docs/security/credential-lifecycle.md).
 > **Do not store real secrets in EnvVault yet**: keys are self managed on the API host and the
 > remaining production blockers are listed in
 > [docs/security-hardening.md](docs/security-hardening.md#10-remaining-risks-and-production-blockers).
@@ -73,7 +77,13 @@ integration, its OIDC trust model and CI security;
 [docs/integrations/vercel.md](docs/integrations/vercel.md),
 [docs/integrations/docker.md](docs/integrations/docker.md) and
 [docs/integrations/cloud-runtime.md](docs/integrations/cloud-runtime.md) cover Vercel, Docker and
-cloud runtimes. [docs/roadmap.md](docs/roadmap.md)
+cloud runtimes.
+[docs/security/credential-lifecycle.md](docs/security/credential-lifecycle.md),
+[docs/security/credential-rotation.md](docs/security/credential-rotation.md),
+[docs/security/security-monitoring.md](docs/security/security-monitoring.md) and
+[docs/security/rotation-recovery.md](docs/security/rotation-recovery.md) cover lifecycle
+policies and status, how a rotation runs and what it guarantees, alerts and detection rules,
+and what to do when a rotation stops halfway. [docs/roadmap.md](docs/roadmap.md)
 lists completed and planned phases. The API's OpenAPI document is served
 at `GET /api/v1/openapi.json`, and `/developers/api` in the web app renders it. UI conventions are in
 [docs/design-system.md](docs/design-system.md); open `/design-system` in the running
@@ -354,6 +364,12 @@ git-ignored; only `*.env.example` templates with placeholder values are committe
 - A shared value is never copied: a share points at one encrypted version, a link stores only
   the digest of its token, and comments are not encrypted, so keep values out of them
   ([secret-sharing.md](docs/collaboration/secret-sharing.md)).
+- A credential rotation revokes the previous credential last, after the replacement was
+  validated, stored, synchronised and activated, and automatic rotation is off unless a policy
+  turns it on. Only a mock provider ships, so no real credential is rotated at an issuer yet
+  ([credential-rotation.md](docs/security/credential-rotation.md)).
+- Security alerts are reasons to look. No alert revokes, blocks or rotates anything by itself
+  ([security-monitoring.md](docs/security/security-monitoring.md)).
 - The local Docker setup is for development only.
 
 ## Contributing

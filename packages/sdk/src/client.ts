@@ -266,6 +266,44 @@ import {
   type TemporaryAccessOptions,
   type UpdateChangeRequestInput,
   type UpdateCommentInput,
+  detectionRuleListSchema,
+  lifecycleDefaultsSchema,
+  lifecycleEntrySchema,
+  lifecycleListSchema,
+  lifecycleSummarySchema,
+  rotationDetailSchema,
+  rotationListSchema,
+  rotationPreviewSchema,
+  rotationProviderListSchema,
+  rotationSchema,
+  securityAlertListSchema,
+  securityAlertSchema,
+  securitySummarySchema,
+  verificationResultSchema,
+  type DetectionRuleList,
+  type LifecycleDefaults,
+  type LifecycleDefaultsInput,
+  type LifecycleEntry,
+  type LifecycleList,
+  type LifecyclePolicyInput,
+  type LifecycleQuery,
+  type LifecycleSummary,
+  type RequestRotationInput,
+  type RetryRotationInput,
+  type Rotation,
+  type RotationDetail,
+  type RotationList,
+  type RotationPreview,
+  type RotationProviderList,
+  type RotationQuery,
+  type SecurityAlert,
+  type SecurityAlertList,
+  type SecurityAlertQuery,
+  type SecuritySummary,
+  type SecuritySummaryQuery,
+  type UpdateDetectionRuleInput,
+  type UpdateSecurityAlertInput,
+  type VerificationResult,
   approvalInboxSchema,
   changeRequestActivitySchema,
   changeRequestCommentListSchema,
@@ -2499,6 +2537,288 @@ export class EnvVaultClient {
     });
   }
 
+  /* ------------------------------------------- credential lifecycle & rotation */
+
+  /** Credentials with a lifecycle policy across the environments the caller can list. */
+  lifecycle(workspaceId: string, query: LifecycleQuery = {}): Promise<LifecycleList> {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle${toQuery(query)}`, {
+      schema: lifecycleListSchema,
+    });
+  }
+
+  lifecycleSummary(workspaceId: string): Promise<LifecycleSummary> {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle/summary`, {
+      schema: lifecycleSummarySchema,
+    });
+  }
+
+  /** Rotation providers this server knows, including ones described but unavailable here. */
+  rotationProviders(workspaceId: string): Promise<RotationProviderList> {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle/providers`, {
+      schema: rotationProviderListSchema,
+    });
+  }
+
+  environmentLifecycle(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    query: LifecycleQuery = {},
+  ): Promise<LifecycleList> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/lifecycle${toQuery(query)}`,
+      { schema: lifecycleListSchema },
+    );
+  }
+
+  lifecycleDefaults(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+  ): Promise<LifecycleDefaults> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/lifecycle/defaults`,
+      { schema: lifecycleDefaultsSchema },
+    );
+  }
+
+  updateLifecycleDefaults(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    input: LifecycleDefaultsInput,
+  ): Promise<LifecycleDefaults> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/lifecycle/defaults`,
+      { method: 'PUT', body: input, schema: lifecycleDefaultsSchema },
+    );
+  }
+
+  /** Status, policy and what the caller may do for one credential. Never a value. */
+  secretLifecycle(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`,
+      { schema: lifecycleEntrySchema },
+    );
+  }
+
+  /** Creates or replaces the policy. Automatic rotation stays off unless `autoRotate` is set. */
+  setLifecyclePolicy(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    input: LifecyclePolicyInput,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`,
+      { method: 'PUT', body: input, schema: lifecycleEntrySchema },
+    );
+  }
+
+  async deleteLifecyclePolicy(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<void> {
+    await this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`, {
+      method: 'DELETE',
+      schema: noContentSchema,
+    });
+  }
+
+  pauseRotationSchedule(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/pause`,
+      { method: 'POST', schema: lifecycleEntrySchema },
+    );
+  }
+
+  resumeRotationSchedule(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/resume`,
+      { method: 'POST', schema: lifecycleEntrySchema },
+    );
+  }
+
+  /**
+   * Checks the stored credential with its provider. UNVERIFIABLE means no
+   * check exists for it, not that it is fine.
+   */
+  verifyCredential(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<VerificationResult> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/verify`,
+      { method: 'POST', schema: verificationResultSchema },
+    );
+  }
+
+  /** What a rotation requested now would need: approval, confirmation, targets. */
+  previewRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<RotationPreview> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations/preview`,
+      { schema: rotationPreviewSchema },
+    );
+  }
+
+  /**
+   * Starts a rotation. For a manual credential `value` is the replacement; it
+   * is encrypted on arrival and no response returns it. The result may be
+   * AWAITING_APPROVAL, in which case nothing happens until a reviewer approves.
+   */
+  requestRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    input: RequestRotationInput = {},
+  ): Promise<Rotation> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations`,
+      { method: 'POST', body: input, schema: rotationSchema },
+    );
+  }
+
+  secretRotations(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    query: RotationQuery = {},
+  ): Promise<RotationList> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations${toQuery(query)}`,
+      { schema: rotationListSchema },
+    );
+  }
+
+  rotations(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    query: RotationQuery = {},
+  ): Promise<RotationList> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/rotations${toQuery(query)}`,
+      { schema: rotationListSchema },
+    );
+  }
+
+  rotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    rotationId: string,
+  ): Promise<RotationDetail> {
+    return this.request(rotationPath(workspaceId, projectId, environmentId, rotationId), {
+      schema: rotationDetailSchema,
+    });
+  }
+
+  /** Possible until the replacement is stored. Afterwards the server answers 409. */
+  cancelRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    rotationId: string,
+  ): Promise<RotationDetail> {
+    return this.request(
+      `${rotationPath(workspaceId, projectId, environmentId, rotationId)}/cancel`,
+      { method: 'POST', schema: rotationDetailSchema },
+    );
+  }
+
+  /**
+   * Continues a partial rotation or starts a failed one again. One that needs
+   * attention is retried only with `acknowledgeExternalState`, after someone
+   * checked what the provider holds.
+   */
+  retryRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    rotationId: string,
+    input: RetryRotationInput = {},
+  ): Promise<Rotation> {
+    return this.request(
+      `${rotationPath(workspaceId, projectId, environmentId, rotationId)}/retry`,
+      { method: 'POST', body: input, schema: rotationSchema },
+    );
+  }
+
+  /* ------------------------------------------------------- security monitoring */
+
+  securityAlerts(workspaceId: string, query: SecurityAlertQuery = {}): Promise<SecurityAlertList> {
+    return this.request(`${workspacePath(workspaceId)}/security/alerts${toQuery(query)}`, {
+      schema: securityAlertListSchema,
+    });
+  }
+
+  securityAlert(workspaceId: string, alertId: string): Promise<SecurityAlert> {
+    return this.request(alertPath(workspaceId, alertId), { schema: securityAlertSchema });
+  }
+
+  /** Acknowledge, resolve or assign. */
+  updateSecurityAlert(
+    workspaceId: string,
+    alertId: string,
+    input: UpdateSecurityAlertInput,
+  ): Promise<SecurityAlert> {
+    return this.request(alertPath(workspaceId, alertId), {
+      method: 'PATCH',
+      body: input,
+      schema: securityAlertSchema,
+    });
+  }
+
+  securitySummary(workspaceId: string, query: SecuritySummaryQuery = {}): Promise<SecuritySummary> {
+    return this.request(`${workspacePath(workspaceId)}/security/summary${toQuery(query)}`, {
+      schema: securitySummarySchema,
+    });
+  }
+
+  detectionRules(workspaceId: string): Promise<DetectionRuleList> {
+    return this.request(`${workspacePath(workspaceId)}/security/rules`, {
+      schema: detectionRuleListSchema,
+    });
+  }
+
+  updateDetectionRule(
+    workspaceId: string,
+    ruleKey: string,
+    input: UpdateDetectionRuleInput,
+  ): Promise<DetectionRuleList> {
+    return this.request(
+      `${workspacePath(workspaceId)}/security/rules/${encodeURIComponent(ruleKey)}`,
+      { method: 'PUT', body: input, schema: detectionRuleListSchema },
+    );
+  }
+
   /* ---------------------------------------------------------- notifications */
 
   notifications(
@@ -2939,6 +3259,19 @@ function sharePath(
 ): string {
   const base = `${environmentPath(workspaceId, projectId, environmentId)}/shares`;
   return shareId ? `${base}/${encodeURIComponent(shareId)}` : base;
+}
+
+function rotationPath(
+  workspaceId: string,
+  projectId: string,
+  environmentId: string,
+  rotationId: string,
+): string {
+  return `${environmentPath(workspaceId, projectId, environmentId)}/rotations/${encodeURIComponent(rotationId)}`;
+}
+
+function alertPath(workspaceId: string, alertId: string): string {
+  return `${workspacePath(workspaceId)}/security/alerts/${encodeURIComponent(alertId)}`;
 }
 
 function bindingPath(workspaceId: string, projectId: string, bindingId?: string): string {

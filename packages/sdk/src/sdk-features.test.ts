@@ -552,3 +552,108 @@ describe('collaboration routes', () => {
     await expect(client.retrieveReceivedShare(ID)).rejects.toBeDefined();
   });
 });
+
+describe('credential lifecycle routes', () => {
+  const ID = '0197a000-0000-7000-8000-000000000001';
+  const OTHER = '0197a000-0000-7000-8000-000000000002';
+  const page = { items: [], page: 1, pageSize: 20, total: 0 };
+
+  function recording(body: unknown) {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json(200, body)));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    const sent = (index: number) => {
+      const [url, init] = fetch.mock.calls[index] ?? [];
+      return {
+        url: typeof url === 'string' ? url : '',
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? init.body : undefined,
+      };
+    };
+    return { client, sent };
+  }
+
+  it('addresses the lifecycle, rotation and security lists', async () => {
+    const { client, sent } = recording(page);
+    await client.lifecycle(ID, { status: 'EXPIRING_SOON', managedOnly: 'false' });
+    await client.environmentLifecycle(ID, ID, OTHER);
+    await client.rotations(ID, ID, OTHER, { status: 'FAILED' });
+    await client.secretRotations(ID, ID, OTHER, ID);
+    await client.securityAlerts(ID, { severity: 'HIGH', assignedToMe: 'true' });
+    expect(sent(0).url).toContain(
+      `/workspaces/${ID}/lifecycle?status=EXPIRING_SOON&managedOnly=false`,
+    );
+    expect(sent(1).url).toMatch(new RegExp(`/environments/${OTHER}/lifecycle$`));
+    expect(sent(2).url).toContain(`/environments/${OTHER}/rotations?status=FAILED`);
+    expect(sent(3).url).toMatch(new RegExp(`/secrets/${ID}/rotations$`));
+    expect(sent(4).url).toContain(`/workspaces/${ID}/security/alerts?severity=HIGH`);
+  });
+
+  it('sends a manual replacement inward and gets no value back', async () => {
+    const rotation = {
+      id: ID,
+      secret: { id: ID, key: 'API_KEY' },
+      environment: { id: OTHER, name: 'Development', isProtected: false },
+      project: { id: ID, name: 'Backend' },
+      status: 'QUEUED',
+      step: 'AUTHORIZE',
+      trigger: 'MANUAL',
+      mode: 'MANUAL',
+      provider: null,
+      reason: null,
+      requestedBy: null,
+      changeRequestId: null,
+      retryOfId: null,
+      attempt: 0,
+      maxAttempts: 5,
+      previousVersion: 1,
+      newVersion: null,
+      validation: null,
+      external: {
+        created: false,
+        activated: false,
+        previousRevoked: false,
+        replacementRevoked: false,
+        uncertainStep: null,
+      },
+      targets: [],
+      errorCode: null,
+      errorMessage: null,
+      scheduledAt: '2026-01-01T00:00:00.000Z',
+      waitingFor: null,
+      startedAt: null,
+      finishedAt: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      can: { cancel: true, retry: false },
+    };
+    const { client, sent } = recording(rotation);
+    const created = await client.requestRotation(ID, ID, OTHER, ID, {
+      value: 'synthetic-sdk-replacement',
+    });
+    await client.retryRotation(ID, ID, OTHER, ID, { acknowledgeExternalState: true });
+    expect(sent(0)).toMatchObject({ method: 'POST' });
+    expect(sent(0).url).toMatch(new RegExp(`/secrets/${ID}/rotations$`));
+    expect(sent(0).body).toContain('synthetic-sdk-replacement');
+    expect(JSON.stringify(created)).not.toContain('synthetic-sdk-replacement');
+    expect(sent(1).url).toMatch(new RegExp(`/rotations/${ID}/retry$`));
+    expect(sent(1).body).toBe('{"acknowledgeExternalState":true}');
+  });
+
+  it('updates alerts and detection rules with the right verbs', async () => {
+    const { client, sent } = recording({ items: [] });
+    await client.updateDetectionRule(ID, 'access.repeated_denials', {
+      enabled: true,
+      threshold: 20,
+      windowMinutes: 15,
+      severity: 'MEDIUM',
+    });
+    await client.detectionRules(ID);
+    expect(sent(0)).toMatchObject({ method: 'PUT' });
+    expect(sent(0).url).toMatch(/\/security\/rules\/access\.repeated_denials$/);
+    expect(sent(1).url).toMatch(/\/security\/rules$/);
+    await expect(client.updateSecurityAlert(ID, ID, { status: 'RESOLVED' })).rejects.toBeDefined();
+  });
+});

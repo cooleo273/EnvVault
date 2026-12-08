@@ -45,6 +45,7 @@ import {
   proposalForRestore,
 } from '@/features/collaboration/proposal';
 import { ShareDialog } from '@/features/collaboration/share-dialog';
+import { credentialHref } from '@/features/lifecycle/format';
 import { cn } from '@/lib/utils';
 import { deleteSecretAction, restoreSecretAction, type SecretActionResult } from './actions';
 import { BulkBar, type SelectedSecret } from './bulk-bar';
@@ -397,6 +398,15 @@ export function VariablesPanel({
                 }}
               >
                 Share
+              </DropdownMenuItem>
+            ) : null}
+            {status === 'active' ? (
+              <DropdownMenuItem
+                onSelect={() => {
+                  router.push(credentialHref(workspaceId, projectId, environmentId, s.id));
+                }}
+              >
+                Lifecycle
               </DropdownMenuItem>
             ) : null}
             {status === 'active' && canDelete ? (

@@ -172,6 +172,8 @@ enum ChangeRequestKind {
   SECRET_CHANGE
   SNAPSHOT_RESTORE
   ACCESS_GRANT
+  /// Approval for one credential rotation; the rotation worker carries it out.
+  SECRET_ROTATION
 }
 
 enum SecretChangeOperation {

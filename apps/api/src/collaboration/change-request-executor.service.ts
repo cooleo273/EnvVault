@@ -109,6 +109,9 @@ export class ChangeRequestExecutor {
     if (seen.kind === 'ACCESS_GRANT') {
       throw invalidState('An access request is granted when it is approved.');
     }
+    if (seen.kind === 'SECRET_ROTATION') {
+      throw invalidState('A rotation starts by itself when its request is approved.');
+    }
     const denied = () =>
       forbidden(
         environment.isProtected

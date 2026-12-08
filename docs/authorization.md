@@ -399,3 +399,57 @@ they are never inherited from a project or workspace role and need a direct envi
    view answer `404`; every dead share answers `404 SHARE_NOT_AVAILABLE`.
 
 Machine tokens and CLI tokens are refused on all Phase 6 routes.
+
+## 15. Phase 7: lifecycle, rotation and security alerts
+
+### Catalog changes
+
+| Change                                                              | Why                                                                           |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| New permission `security_alert:manage` (workspace)                  | Acting on an alert is a different act from reading the audit log              |
+| `security_alert:manage` added to workspace **Owner** and **Admin**  | They already hold `audit:read` and administer the workspace                   |
+| `secret:rotate` added to **Project Admin**                          | Admins already write; on protected environments it still needs a direct grant |
+| New environment role **Credential rotator** (`environment-rotator`) | Rotates on one environment without being able to read, write or export values |
+
+No other built in role changed. Developer, Viewer and Deployment Operator hold neither
+`secret:rotate` nor `security_alert:manage`, and `catalog.test.ts` pins this. Existing
+workspaces receive the changes when `pnpm db:sync-catalog` runs.
+
+`secret:rotate` is in the data plane set: on a protected environment it is never inherited
+from a project or workspace role. `rotation_policy:manage` is a project permission and was
+already held by Project Admin.
+
+### Who can do what
+
+| Action                                      | Requires                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| See lifecycle status, policies, rotations   | `secret:list` on the environment                                         |
+| Create, change, delete or pause a policy    | `rotation_policy:manage` on the project                                  |
+| Turn on automatic rotation                  | The above and `secret:rotate` on the environment                         |
+| Request, cancel or retry a managed rotation | `secret:rotate`; step up when protected                                  |
+| The same for a manual rotation              | `secret:rotate` and `secret:write`, because the person chooses the value |
+| Rotate with deployment targets              | Also `secret:read` and `secret:export`                                   |
+| Verify a credential                         | `secret:rotate`; step up when protected and a check exists               |
+| Approve a rotation                          | `change_request:review` on the environment; not the requester            |
+| Read alerts, summary and detection rules    | `audit:read` on the workspace                                            |
+| Acknowledge, resolve, assign, change a rule | `audit:read` and `security_alert:manage`                                 |
+
+### Decisions
+
+1. **Rotating is not reading.** `secret:rotate` returns no value on any route. A person who
+   holds only that permission cannot reveal the secret before or after a rotation, and needs
+   `secret:write` as well to supply a value of their own choosing.
+2. **Background work has no authority of its own.** The worker acts as the requester (or, for
+   a schedule, as the person who last edited the policy) with that person's access read again
+   at the start of every attempt. Access removed while a rotation waited stops it.
+3. **A schedule is not a reviewer.** On a protected environment a scheduled rotation always
+   waits for approval, and the worker verifies the approved change request itself instead of
+   trusting the rotation's status.
+4. **Automatic rotation is opt in and personal.** It is off by default, and turning it on
+   takes `secret:rotate`, because rotations will then run in that person's name.
+5. **Synchronisation keeps its own rules.** A rotation sends values only to targets listed
+   on the policy, in the requester's name, through the Phase 5B and 5C checks.
+6. **Alerts follow the audit log.** Whoever may read the workspace audit log may read alerts.
+   Changing them is a separate permission. Alerts of another workspace answer `404`.
+
+Machine tokens and CLI tokens are refused on all Phase 7 routes.

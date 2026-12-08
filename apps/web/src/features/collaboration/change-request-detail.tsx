@@ -2,6 +2,7 @@
 
 import type { ChangeRequest, ChangeRequestActivity } from '@envvault/shared';
 import { ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
@@ -24,11 +25,11 @@ import {
 } from './actions';
 import {
   activityLabel,
-  CHANGE_REQUEST_STATUS,
   describeItem,
   formatDuration,
   operationLabel,
   personName,
+  requestStatus,
   when,
 } from './format';
 import { type PersonOption, ReviewerPicker } from './reviewer-picker';
@@ -38,6 +39,22 @@ type Dialog = 'approve' | 'reject' | 'edit' | 'reviewers' | 'apply' | 'cancel' |
 /** What has to happen next, in one sentence. */
 export function nextStep(request: ChangeRequest): string {
   const missing = Math.max(0, request.requiredApprovals - request.approvals);
+  if (request.kind === 'SECRET_ROTATION') {
+    switch (request.status) {
+      case 'PENDING_REVIEW':
+        return `Needs ${String(missing)} more ${missing === 1 ? 'approval' : 'approvals'}. The rotation starts by itself once approved; nobody applies it by hand.`;
+      case 'APPLIED':
+        return 'Approved, and the rotation was released to run. The rotation page shows how it went.';
+      case 'REJECTED':
+        return 'A reviewer rejected this request. The rotation does not run.';
+      case 'CANCELLED':
+        return 'This request was cancelled. The rotation does not run.';
+      case 'EXPIRED':
+        return 'This request expired before it was approved. The rotation does not run.';
+      default:
+        break;
+    }
+  }
   switch (request.status) {
     case 'DRAFT':
       return 'This is a draft. Reviewers are asked once it is submitted.';
@@ -385,11 +402,14 @@ export function ChangeRequestDetail({
   workspaceId,
   request,
   activity,
+  rotationLink,
 }: {
   workspaceId: string;
   request: ChangeRequest;
   /** Null when the activity could not be loaded. */
   activity: ChangeRequestActivity | null;
+  /** For a rotation request: where the rotation can be seen. */
+  rotationLink?: { href: string; label: string };
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -398,7 +418,8 @@ export function ChangeRequestDetail({
     'Applying this request is a sensitive action. Confirm your password to continue.',
   );
   const projectId = request.project.id;
-  const status = CHANGE_REQUEST_STATUS[request.status];
+  const status = requestStatus(request.kind, request.status);
+  const isRotation = request.kind === 'SECRET_ROTATION';
   const { viewer } = request;
   const canSubmit = viewer.isRequester && request.status === 'DRAFT';
   const closeDialog = (open: boolean) => {
@@ -475,7 +496,7 @@ export function ChangeRequestDetail({
                 </Button>
               </>
             ) : null}
-            {viewer.canApply ? (
+            {viewer.canApply && !isRotation ? (
               <Button
                 onClick={() => {
                   setDialog('apply');
@@ -560,7 +581,7 @@ export function ChangeRequestDetail({
         <dd>{request.revision}</dd>
         {request.appliedAt ? (
           <>
-            <dt className="text-muted-foreground">Applied</dt>
+            <dt className="text-muted-foreground">{isRotation ? 'Released' : 'Applied'}</dt>
             <dd>
               {when(request.appliedAt)}
               {request.appliedBy ? ` by ${personName(request.appliedBy)}` : ''}
@@ -594,6 +615,37 @@ export function ChangeRequestDetail({
           <p className="mt-3 text-xs text-muted-foreground">
             Proposed values are encrypted when the request is created and are never shown, not even
             to reviewers.
+          </p>
+        </Section>
+      ) : null}
+
+      {isRotation ? (
+        <Section title="Credential rotation">
+          <dl
+            className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-2 text-sm"
+            data-testid="rotation-request"
+          >
+            <dt className="text-muted-foreground">Credential</dt>
+            <dd className="font-mono text-xs font-medium break-all">
+              {request.summary.keys.join(', ') || 'Not named'}
+            </dd>
+            {rotationLink ? (
+              <>
+                <dt className="text-muted-foreground">Rotation</dt>
+                <dd>
+                  <Link
+                    href={rotationLink.href}
+                    className="focus-ring rounded-sm font-medium underline"
+                  >
+                    {rotationLink.label}
+                  </Link>
+                </dd>
+              </>
+            ) : null}
+          </dl>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Approving releases the rotation: the replacement is created or was supplied by the
+            requester, stored as a new version, and never shown to anyone, reviewers included.
           </p>
         </Section>
       ) : null}
@@ -731,7 +783,7 @@ export function ChangeRequestDetail({
           <ol className="flex flex-col gap-2" aria-label="Activity">
             {activity.items.map((event) => (
               <li key={event.id} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="font-medium">{activityLabel(event.action)}</span>
+                <span className="font-medium">{activityLabel(event.action, request.kind)}</span>
                 {event.outcome === 'SUCCESS' ? null : (
                   <StatusBadge
                     tone="danger"

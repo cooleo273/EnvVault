@@ -19,6 +19,7 @@ A request for temporary access needs one approval.
 | ----------------------------------- | ----------------------------------------------------------------- |
 | `SECRET_CHANGE`, `SNAPSHOT_RESTORE` | `change_request:review` on the environment                        |
 | `ACCESS_GRANT`                      | `access_policy:manage`, plus `environment:protect` when protected |
+| `SECRET_ROTATION` (Phase 7)         | `change_request:review` on the environment                        |
 
 Rules that hold for every kind:
 
@@ -118,3 +119,12 @@ not part of is absent, not hidden. Pending integration approvals from Phase 5C a
 ## 8. Notifications
 
 See [notifications](notifications.md).
+
+## Rotation requests (Phase 7)
+
+A credential rotation that needs approval is a change request of kind `SECRET_ROTATION`. It
+has no items and nothing to apply: the last required approval releases the rotation in the
+same transaction and the request becomes `APPLIED`, which for this kind means approved and
+released. `apply` is refused. The request's `rotation.rotationId` names the rotation it
+releases, and is `null` for every other kind. Rejecting, cancelling or expiring the request cancels the
+rotation. See [credential rotation](../security/credential-rotation.md#9-approval).
