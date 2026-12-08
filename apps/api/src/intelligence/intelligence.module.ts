@@ -25,5 +25,7 @@ import { ValidationService } from './validation.service.js';
     SnapshotService,
     RuntimeService,
   ],
+  // Change requests authorize a request's environment and restore snapshots through these.
+  exports: [EnvironmentAccessService, SnapshotService],
 })
 export class IntelligenceModule {}

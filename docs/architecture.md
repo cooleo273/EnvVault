@@ -145,6 +145,9 @@ src/
   idempotency/            IdempotencyInterceptor (`@Idempotent()` on mutations)
   retention/              Retention policies, purge runs and the maintenance worker
   ops/                    Operator CLI (`pnpm ops`): keys, keyring backups, audit
+  collaboration/          CollaborationModule: change requests, the executor, comments,
+                          the approval inbox, temporary access, secret shares and their
+                          sweep; writes go through SecretVault and SnapshotService
 ```
 
 New domains (workspaces, projects, environments, secrets) are added as feature modules
@@ -317,6 +320,38 @@ Details: [integrations/github-oidc.md](integrations/github-oidc.md),
 Details: [integrations/vercel.md](integrations/vercel.md),
 [integrations/docker.md](integrations/docker.md),
 [integrations/cloud-runtime.md](integrations/cloud-runtime.md).
+
+### 4.12 Approvals and collaboration (Phase 6)
+
+One module, `collaboration/`, holds everything reviewed or time limited. It owns no
+cryptography and no authorization rules of its own:
+
+| Concern              | Reuses                                                                      |
+| -------------------- | --------------------------------------------------------------------------- |
+| Encrypting proposals | `SecretVault.seal`, the same envelope and key as a secret version           |
+| Applying a change    | The existing secret services and `SnapshotService.restore`                  |
+| Who may do what      | The global guard, `evaluateProjectAccess`, `evaluateEnvironmentPermissions` |
+| Temporary access     | `access_policies` with `expiresAt`; the evaluation code is unchanged        |
+| Notifications        | `NotificationsService` from Phase 5C                                        |
+| Rate limits          | `SensitiveRateLimiter` with four new actions                                |
+| Step up, idempotency | The existing guard and interceptor                                          |
+
+The executor is the only component that turns approvals into writes. It moves a request from
+`APPROVED` to `EXECUTING` under a row lock after rechecking everything, then applies all items
+and records `APPLIED` in one transaction. The write gate in `SecretAuthorizationService`
+refuses direct writes on reviewed environments and lets the executor through by the request id
+it carries, never by role.
+
+A single in process sweep (`CollaborationWorkerService`) expires requests, fails requests stuck
+in `EXECUTING`, closes ended grants and shares and sends the related notifications. It is
+housekeeping: expiry of requests, grants and shares is enforced where they are used. No queue,
+socket or other realtime infrastructure was added; open pages refresh on navigation and after
+actions.
+
+Details: [collaboration/change-requests.md](collaboration/change-requests.md),
+[collaboration/approvals.md](collaboration/approvals.md),
+[collaboration/temporary-access.md](collaboration/temporary-access.md),
+[collaboration/secret-sharing.md](collaboration/secret-sharing.md).
 
 ## 5. Web (apps/web)
 

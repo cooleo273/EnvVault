@@ -148,6 +148,8 @@ export class MachineAccessService {
       scope: createAuthorizedEnvironmentScope(machine.workspaceId, machine.projectId, env.id),
       permissions: evaluated.permissions,
       isProtected: env.isProtected,
+      // Machine identities never write, so there is no direct write to gate.
+      requiredApprovals: 0,
       archived: env.status === 'ARCHIVED',
     };
     const ctx: MachineRequestContext = { machine, environment: authorized, requestId };
@@ -275,6 +277,7 @@ export class MachineAccessService {
           scope: baseScope,
           permissions: baseEvaluated.permissions,
           isProtected: false,
+          requiredApprovals: 0,
           archived: false,
         };
       } else {

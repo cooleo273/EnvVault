@@ -43,6 +43,18 @@ model User {
   changeRequestsRequested      ChangeRequest[]               @relation("ChangeRequestRequestedBy")
   changeRequestsApplied        ChangeRequest[]               @relation("ChangeRequestAppliedBy")
   changeApprovals              ChangeApproval[]
+  changeReviewAssignments      ChangeRequestReviewer[]       @relation("ChangeRequestReviewerUser")
+  changeReviewersAssigned      ChangeRequestReviewer[]       @relation("ChangeRequestReviewerAssignedBy")
+  changeCommentsWritten        ChangeRequestComment[]        @relation("ChangeRequestCommentAuthor")
+  changeCommentsResolved       ChangeRequestComment[]        @relation("ChangeRequestCommentResolvedBy")
+  changeCommentsDeleted        ChangeRequestComment[]        @relation("ChangeRequestCommentDeletedBy")
+  temporaryAccessGrants        TemporaryAccessGrant[]        @relation("TemporaryAccessGrantUser")
+  temporaryAccessGranted       TemporaryAccessGrant[]        @relation("TemporaryAccessGrantGrantedBy")
+  temporaryAccessRevoked       TemporaryAccessGrant[]        @relation("TemporaryAccessGrantRevokedBy")
+  secretSharesReceived         SecretShare[]                 @relation("SecretShareRecipient")
+  secretSharesCreated          SecretShare[]                 @relation("SecretShareCreatedBy")
+  secretSharesRevoked          SecretShare[]                 @relation("SecretShareRevokedBy")
+  secretShareAccesses          SecretShareAccess[]
   integrationsCreated          IntegrationConnection[]
   notifications                Notification[]
   notificationPreferences      NotificationPreference[]

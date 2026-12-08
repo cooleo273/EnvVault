@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   ScrollText,
   Settings,
+  Share2,
   Users,
   Building2,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { href: '/audit-logs', label: 'Audit Logs', icon: ScrollText, status: 'preview' },
   { href: '/integrations', label: 'Integrations', icon: Blocks, status: 'preview' },
   { href: '/notifications', label: 'Notifications', icon: Bell, status: 'preview' },
+  { href: '/shares', label: 'Shared with me', icon: Share2, status: 'live' },
 ];
 
 export const SECONDARY_NAV: readonly NavItem[] = [

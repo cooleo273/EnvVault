@@ -747,3 +747,145 @@ describe(`migration ${AUTOMATION}`, { timeout: 180_000 }, () => {
     expect(await count(client, 'integration_sync_attempts')).toBe(3);
   });
 });
+
+const STATES = '20261207090000_change_request_states';
+const COLLABORATION = '20261207090100_approvals_collaboration';
+const COLLABORATION_ROLLBACK = join(
+  PACKAGE_DIR,
+  'prisma',
+  'rollbacks',
+  `${COLLABORATION}.down.sql`,
+);
+const C = {
+  user: '0190d000-0000-7000-8000-0000000000a1',
+  reviewer: '0190d000-0000-7000-8000-0000000000a2',
+  workspace: '0190d000-0000-7000-8000-0000000000a3',
+  project: '0190d000-0000-7000-8000-0000000000a4',
+  environment: '0190d000-0000-7000-8000-0000000000a5',
+  key: '0190d000-0000-7000-8000-0000000000a6',
+  secret: '0190d000-0000-7000-8000-0000000000a7',
+  open: '0190d000-0000-7000-8000-0000000000b1',
+  applied: '0190d000-0000-7000-8000-0000000000b2',
+  rejected: '0190d000-0000-7000-8000-0000000000b3',
+  item: '0190d000-0000-7000-8000-0000000000c1',
+  approval: '0190d000-0000-7000-8000-0000000000c2',
+};
+
+/** What Phase 5C leaves behind: requests in each old state, an item and a decision. */
+async function load5cData(db: PrismaClient): Promise<void> {
+  const request = (id: string, status: string, extra = '') =>
+    `INSERT INTO change_requests (id, workspace_id, project_id, environment_id, title, status, required_approvals, requested_by_id, updated_at${extra ? ', applied_by_id, applied_at' : ''})
+     VALUES ('${id}', '${C.workspace}', '${C.project}', '${C.environment}', 'Five C ${status}', '${status}', 1, '${C.user}', now()${extra})`;
+  const statements = [
+    `INSERT INTO users (id, email, auth_user_id, updated_at) VALUES ('${C.user}', 'fivecee@example.test', 'auth-5c', now()), ('${C.reviewer}', 'fivecee-reviewer@example.test', 'auth-5c-reviewer', now())`,
+    `INSERT INTO workspaces (id, name, slug, updated_at) VALUES ('${C.workspace}', 'Five C', 'five-c', now())`,
+    `INSERT INTO projects (id, workspace_id, name, slug, updated_at, color, icon) VALUES ('${C.project}', '${C.workspace}', 'Site', 'site', now(), 'slate', 'box')`,
+    `INSERT INTO environments (id, workspace_id, project_id, name, slug, kind, sort_order, updated_at, color) VALUES ('${C.environment}', '${C.workspace}', '${C.project}', 'Development', 'development', 'DEVELOPMENT', 0, now(), 'slate')`,
+    `INSERT INTO encryption_keys (id, workspace_id, version, kms_provider, kms_key_ref, updated_at) VALUES ('${C.key}', '${C.workspace}', 1, 'local', 'local-5c', now())`,
+    `INSERT INTO secrets (id, workspace_id, project_id, environment_id, key, type, created_by_user_id, updated_by_user_id, updated_at)
+     VALUES ('${C.secret}', '${C.workspace}', '${C.project}', '${C.environment}', 'API_KEY', 'SECRET', '${C.user}', '${C.user}', now())`,
+    request(C.open, 'OPEN'),
+    request(C.applied, 'APPLIED', `, '${C.reviewer}', now()`),
+    request(C.rejected, 'REJECTED'),
+    `INSERT INTO change_request_items (id, workspace_id, change_request_id, operation, secret_id, secret_key, secret_type)
+     VALUES ('${C.item}', '${C.workspace}', '${C.open}', 'DELETE', '${C.secret}', 'API_KEY', 'SECRET')`,
+    `INSERT INTO change_approvals (id, workspace_id, change_request_id, reviewer_id, decision)
+     VALUES ('${C.approval}', '${C.workspace}', '${C.open}', '${C.reviewer}', 'APPROVED')`,
+  ];
+  for (const sql of statements) await db.$executeRawUnsafe(sql);
+}
+
+describe(`migrations ${STATES} and ${COLLABORATION}`, { timeout: 180_000 }, () => {
+  const before = ALL.slice(0, ALL.indexOf(STATES));
+  const through = [...before, STATES, COLLABORATION];
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(before);
+    db = createPrismaClient({ connectionString: url });
+    await load5cData(db);
+    return db;
+  }
+
+  const requests = (client: PrismaClient) =>
+    client.$queryRawUnsafe<{ id: string; status: string }[]>(
+      `SELECT id, status::text AS status FROM change_requests ORDER BY id`,
+    );
+  const count = async (client: PrismaClient, table: string) =>
+    Number(
+      (await client.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${table}`))[0]?.n,
+    );
+
+  it('keeps every 5C request, item and decision, and no request changes state', async () => {
+    const client = await fresh();
+    deploy(through);
+
+    expect((await requests(client)).map((r) => [r.id, r.status])).toEqual([
+      [C.open, 'PENDING_REVIEW'],
+      [C.applied, 'APPLIED'],
+      [C.rejected, 'REJECTED'],
+    ]);
+    const filled = await client.$queryRawUnsafe<
+      { kind: string; revision: number; proposal_digest: string | null }[]
+    >(`SELECT kind::text AS kind, revision, proposal_digest FROM change_requests`);
+    expect(new Set(filled.map((r) => `${r.kind}:${String(r.revision)}`))).toEqual(
+      new Set(['SECRET_CHANGE:1']),
+    );
+    expect(filled.every((r) => r.proposal_digest === null)).toBe(true);
+    expect(await count(client, 'change_request_items')).toBe(1);
+    const approvals = await client.$queryRawUnsafe<{ id: string; revision: number }[]>(
+      `SELECT id, revision FROM change_approvals`,
+    );
+    expect(approvals).toEqual([{ id: C.approval, revision: 1 }]);
+    expect(await count(client, 'secrets')).toBe(1);
+    for (const table of ['change_request_comments', 'temporary_access_grants', 'secret_shares']) {
+      expect(await count(client, table)).toBe(0);
+    }
+  });
+
+  it('is atomic: a failure late in the script changes nothing', async () => {
+    const client = await fresh();
+    deploy([...before, STATES]);
+    const schema = await columnsOf(client);
+    const original = readFileSync(join(MIGRATIONS_DIR, COLLABORATION, 'migration.sql'), 'utf8');
+    const failing = original.replace(/COMMIT;\s*$/, 'SELECT 1 / 0;\nCOMMIT;\n');
+    expect(failing).not.toBe(original);
+    expect(() => {
+      deploy(through, { name: COLLABORATION, sql: failing });
+    }).toThrow();
+    expect(await columnsOf(client)).toEqual(schema);
+    expect(await count(client, 'change_approvals')).toBe(1);
+  });
+
+  it('has a rollback script that restores the 5C schema and allows reapplying', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    deploy(through);
+    execSync(
+      `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(COLLABORATION_ROLLBACK)}`,
+      { stdio: 'pipe' },
+    );
+    expect(await columnsOf(client)).toEqual(schema);
+    expect((await requests(client)).map((r) => [r.id, r.status])).toEqual([
+      [C.open, 'OPEN'],
+      [C.applied, 'APPLIED'],
+      [C.rejected, 'REJECTED'],
+    ]);
+    expect(await count(client, 'change_request_items')).toBe(1);
+    expect(await count(client, 'change_approvals')).toBe(1);
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name IN ('${STATES}', '${COLLABORATION}')`,
+    );
+    deploy(through);
+    expect((await requests(client))[0]?.status).toBe('PENDING_REVIEW');
+  });
+});

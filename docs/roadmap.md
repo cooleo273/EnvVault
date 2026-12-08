@@ -20,7 +20,7 @@ tested on a branch; nothing here is production ready (see
 | 5B    | Vercel, Docker and cloud runtime integrations                            | Completed (on main, 41cf480) |
 | 5C    | Integration control center, automation, monitoring, notifications        | Implemented (on branch)      |
 | 5     | Further deployment integrations (hosting platforms, cloud stores)        | Planned                      |
-| 6     | Approvals and collaboration                                              | Planned                      |
+| 6     | Approvals, collaboration, temporary access, secret sharing               | Implemented (on branch)      |
 | 7     | Monitoring and rotation                                                  | Planned                      |
 | 8     | Enterprise features                                                      | Planned                      |
 | 9     | Deployment and release                                                   | Planned                      |
@@ -164,14 +164,51 @@ Not in 5C:
 - Rewrapping integration tokens during key rotation (replacing the token works).
 - Change request workflows (Phase 6).
 
+## Phase 6 (implemented)
+
+On `phase-6/approvals-collaboration`, branched from the Phase 5C commit:
+
+- One change request system for secret changes, snapshot restores and access requests, with
+  ten states and transitions enforced in the service and in the database.
+- Approval policies: the number an environment asks for (at least one), named reviewers, no
+  self approval, one decision per reviewer and revision, decisions bound to the revision and
+  digest of the proposal, eligibility checked again when the request is applied.
+- Execution through the existing secret and snapshot services, in one transaction, with
+  conflict detection and no double apply.
+- Direct writes closed on protected environments that ask for reviewers, for every role.
+- Comments with replies, mentions, resolution and an activity timeline.
+- Temporary access built on environment grants with a mandatory expiry, a reason, requests,
+  early revocation and history.
+- Shares of one secret version for a named recipient or an expiring link, with atomic
+  retrieval limits and one answer for every dead link.
+- Approval inbox, temporary access page, shares pages and a minimal retrieval page.
+- Seventeen notification types in three new preference categories.
+- TypeScript SDK methods for every new route.
+- Docs: [collaboration/change-requests.md](collaboration/change-requests.md),
+  [collaboration/approvals.md](collaboration/approvals.md),
+  [collaboration/temporary-access.md](collaboration/temporary-access.md),
+  [collaboration/secret-sharing.md](collaboration/secret-sharing.md),
+  [collaboration/notifications.md](collaboration/notifications.md).
+
+Not in 6:
+
+- Change requests for protection settings and protected sync configuration (protection keeps
+  its guard, syncs keep the Phase 5C approvals).
+- Email or chat delivery of notifications, and live updates of open pages.
+- Web forms that propose a rollback, an import or a bulk action on a reviewed environment. The
+  API accepts rollback, restore and metadata items; the web app proposes creates, value
+  changes, detail changes and deletes, and shows the refusal message for the rest.
+- Detection of secret values pasted into comments.
+- Python SDK methods for the new routes (they need a person's session; the Python SDK serves
+  machine identities).
+- The two Phase 6 migrations are not applied to any Neon branch.
+
 ## Later phases
 
 The outlines below are placeholders until each phase is specified.
 
 - **5, Further deployment integrations.** Delivering configuration to hosting and
   deployment platforms with machine identities.
-- **6, Approvals and collaboration.** Enforcing the change request and
-  approval model that protected environments already store.
 - **7, Monitoring and rotation.** Secret rotation policies and operational
   monitoring.
 - **8, Enterprise features.** Managed KMS, SSO and organisation controls.

@@ -1242,7 +1242,10 @@ describe('automation rules', () => {
       expect(second?.planHash).toMatch(/^[0-9a-f]{64}$/);
 
       // The approval names this plan; a new variable makes it a different one.
+      // A reviewed environment refuses direct writes, so review is off while it is added.
+      await h.db.environment.update({ where: { id: w.prod }, data: { requiredApprovals: 0 } });
       await secret(w, w.prod, 'THIRD');
+      await h.db.environment.update({ where: { id: w.prod }, data: { requiredApprovals: 1 } });
       await api.ok(decide(w, w.reviewer, second?.id ?? ''), 200);
       await drain();
       expect((await job(w, retry.id)).status).toBe('CANCELLED');

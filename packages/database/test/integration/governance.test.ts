@@ -58,11 +58,11 @@ describe('change requests, approvals and audit', () => {
 
   it('requires applied change requests to record who applied them', async () => {
     const request = await openChangeRequest();
-    await expectViolation(
-      db.changeRequest.update({ where: { id: request.id }, data: { status: 'APPLIED' } }),
-      'check',
-      'change_requests_applied_chk',
-    );
+    const move = (status: 'APPROVED' | 'EXECUTING' | 'APPLIED') =>
+      db.changeRequest.update({ where: { id: request.id }, data: { status } });
+    await move('APPROVED');
+    await move('EXECUTING');
+    await expectViolation(move('APPLIED'), 'check', 'change_requests_applied_chk');
   });
 
   it('stores proposed values encrypted and validates item operations', async () => {

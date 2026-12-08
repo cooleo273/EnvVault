@@ -274,6 +274,7 @@ export class AuthorizationGuard implements CanActivate {
       scope: createAuthorizedEnvironmentScope(workspaceId, projectId, environmentId),
       permissions,
       isProtected: envContext.environment.isProtected,
+      requiredApprovals: envContext.environment.requiredApprovals,
       archived: environmentArchived,
     };
   }

@@ -10,6 +10,9 @@ export const NOTIFICATION_CATEGORIES = [
   'integration_failures',
   'integration_approvals',
   'integration_health',
+  'change_requests',
+  'temporary_access',
+  'secret_sharing',
 ] as const;
 export const notificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 export type NotificationCategory = z.infer<typeof notificationCategorySchema>;
@@ -25,6 +28,23 @@ export const NOTIFICATION_TYPES = {
   integrationDisabled: 'integration.disabled',
   reconciliationFailed: 'integration.reconciliation_failed',
   driftDetected: 'integration.drift_detected',
+  reviewAssigned: 'change_request.review_assigned',
+  reviewRequested: 'change_request.review_requested',
+  changeApproved: 'change_request.approved',
+  changeRejected: 'change_request.rejected',
+  changeExpired: 'change_request.expired',
+  changeApplied: 'change_request.applied',
+  changeFailed: 'change_request.failed',
+  changeConflicted: 'change_request.conflicted',
+  changeMentioned: 'change_request.mentioned',
+  changeCommented: 'change_request.commented',
+  accessGranted: 'temporary_access.granted',
+  accessExpiring: 'temporary_access.expiring',
+  accessRevoked: 'temporary_access.revoked',
+  accessExpired: 'temporary_access.expired',
+  secretShared: 'secret_share.created',
+  shareRetrieved: 'secret_share.retrieved',
+  shareExpired: 'secret_share.expired',
 } as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
@@ -39,6 +59,23 @@ export const NOTIFICATION_CATEGORY_OF: Record<NotificationType, NotificationCate
   [NOTIFICATION_TYPES.integrationDisabled]: 'integration_health',
   [NOTIFICATION_TYPES.reconciliationFailed]: 'integration_failures',
   [NOTIFICATION_TYPES.driftDetected]: 'integration_health',
+  [NOTIFICATION_TYPES.reviewAssigned]: 'change_requests',
+  [NOTIFICATION_TYPES.reviewRequested]: 'change_requests',
+  [NOTIFICATION_TYPES.changeApproved]: 'change_requests',
+  [NOTIFICATION_TYPES.changeRejected]: 'change_requests',
+  [NOTIFICATION_TYPES.changeExpired]: 'change_requests',
+  [NOTIFICATION_TYPES.changeApplied]: 'change_requests',
+  [NOTIFICATION_TYPES.changeFailed]: 'change_requests',
+  [NOTIFICATION_TYPES.changeConflicted]: 'change_requests',
+  [NOTIFICATION_TYPES.changeMentioned]: 'change_requests',
+  [NOTIFICATION_TYPES.changeCommented]: 'change_requests',
+  [NOTIFICATION_TYPES.accessGranted]: 'temporary_access',
+  [NOTIFICATION_TYPES.accessExpiring]: 'temporary_access',
+  [NOTIFICATION_TYPES.accessRevoked]: 'temporary_access',
+  [NOTIFICATION_TYPES.accessExpired]: 'temporary_access',
+  [NOTIFICATION_TYPES.secretShared]: 'secret_sharing',
+  [NOTIFICATION_TYPES.shareRetrieved]: 'secret_sharing',
+  [NOTIFICATION_TYPES.shareExpired]: 'secret_sharing',
 };
 
 export const notificationSchema = z.object({

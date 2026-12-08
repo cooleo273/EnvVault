@@ -2,6 +2,7 @@ import { Archive } from 'lucide-react';
 import { StatusBadge } from '@/components/feedback/status-badge';
 import { Breadcrumbs } from '@/components/layout/page-header';
 import { WorkspaceTabs } from '@/features/workspaces/workspace-tabs';
+import { withApi } from '@/lib/api/server-api';
 import { getWorkspace } from '@/lib/workspaces/server';
 
 /**
@@ -18,6 +19,10 @@ export default async function WorkspaceLayout({
 }) {
   const { workspaceId } = await params;
   const workspace = await getWorkspace(workspaceId);
+  // The count is decoration: a failure here must not take the workspace pages down.
+  const pendingReview = await withApi((api) => api.approvalInbox(workspaceId, { pageSize: 1 }))
+    .then((inbox) => inbox.pendingReview)
+    .catch(() => 0);
   const can = (permission: string) => workspace.permissions.includes(permission);
   const base = `/workspaces/${workspace.id}`;
 
@@ -25,6 +30,12 @@ export default async function WorkspaceLayout({
     { href: base, label: 'Overview' },
     { href: `${base}/projects`, label: 'Projects' },
     { href: `${base}/members`, label: 'Members' },
+    {
+      href: `${base}/approvals`,
+      label: 'Approvals',
+      ...(pendingReview > 0 ? { badge: pendingReview } : {}),
+    },
+    { href: `${base}/temporary-access`, label: 'Temporary access' },
     ...(can('member:invite') ? [{ href: `${base}/invitations`, label: 'Invitations' }] : []),
     ...(can('workspace:update') || can('workspace:archive') || can('workspace:delete')
       ? [{ href: `${base}/settings`, label: 'Settings' }]

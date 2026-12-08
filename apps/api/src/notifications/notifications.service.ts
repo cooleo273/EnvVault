@@ -33,8 +33,22 @@ export interface IntegrationEvent {
   /** Identifies the repeat: the same key reaches a person at most once. */
   dedupe: string;
   /** Named people, plus holders of a permission on the project or an environment. */
-  users?: (string | null | undefined)[];
+  users?: readonly (string | null | undefined)[];
   audience?: { permission: string; environmentId?: string };
+  /** People left out even when the audience includes them (whoever caused the event). */
+  exclude?: readonly (string | null | undefined)[];
+}
+
+/** An event for named people that opens anywhere in the app, not only inside a project. */
+export interface DirectEvent {
+  workspaceId: string | null;
+  type: NotificationType;
+  title: string;
+  body: string;
+  /** App path starting with a slash. Built by the caller from ids only. */
+  link: string;
+  dedupe: string;
+  users: readonly (string | null | undefined)[];
 }
 
 /** Hours since the epoch, for keys that should allow one reminder per hour. */
@@ -171,7 +185,8 @@ export class NotificationsService {
         ? await this.holders(scope, event.audience.permission, event.audience.environmentId)
         : [];
       const named = (event.users ?? []).filter((u): u is string => Boolean(u));
-      const recipients = [...new Set([...named, ...audience])];
+      const excluded = new Set(event.exclude ?? []);
+      const recipients = [...new Set([...named, ...audience])].filter((id) => !excluded.has(id));
       const muted = await this.repos.notifications.mutedAmong(
         recipients,
         NOTIFICATION_CATEGORY_OF[event.type],
@@ -189,6 +204,36 @@ export class NotificationsService {
           dedupeKey: event.dedupe.slice(0, 200),
         }));
       await this.repos.notifications.createMany(rows);
+    } catch (error) {
+      this.logger.warn(
+        `Notification not written (${error instanceof Error ? error.name : 'unknown'})`,
+      );
+    }
+  }
+
+  /** Like {@link notify}, for named people and a link outside a project. Best effort. */
+  async notifyUsers(event: DirectEvent): Promise<void> {
+    try {
+      if (!event.link.startsWith('/') || event.link.startsWith('//')) return;
+      const recipients = [...new Set(event.users.filter((u): u is string => Boolean(u)))];
+      if (recipients.length === 0) return;
+      const muted = await this.repos.notifications.mutedAmong(
+        recipients,
+        NOTIFICATION_CATEGORY_OF[event.type],
+      );
+      await this.repos.notifications.createMany(
+        recipients
+          .filter((id) => !muted.has(id))
+          .map((recipientId) => ({
+            recipientId,
+            workspaceId: event.workspaceId,
+            type: event.type,
+            title: event.title,
+            body: event.body,
+            data: { link: event.link },
+            dedupeKey: event.dedupe.slice(0, 200),
+          })),
+      );
     } catch (error) {
       this.logger.warn(
         `Notification not written (${error instanceof Error ? error.name : 'unknown'})`,

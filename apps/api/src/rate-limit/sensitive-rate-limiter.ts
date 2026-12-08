@@ -23,7 +23,11 @@ export type SensitiveAction =
   | 'credential-issue'
   | 'oidc-token'
   | 'integration-sync'
-  | 'integration-change';
+  | 'integration-change'
+  | 'change-request'
+  | 'comment'
+  | 'share-create'
+  | 'share-retrieve';
 
 interface Rule {
   limit: number;
@@ -51,6 +55,11 @@ const MESSAGES: Record<SensitiveAction, string> = {
   'integration-sync': 'Too many synchronisations in a short time. Wait a minute and try again.',
   'integration-change':
     'Too many integration changes in a short time. Wait a few minutes and try again.',
+  'change-request': 'Too many change request actions in a short time. Wait a minute and try again.',
+  comment: 'Too many comments in a short time. Wait a minute and try again.',
+  'share-create': 'Too many shares created in a short time. Wait a minute and try again.',
+  'share-retrieve':
+    'Too many shared values were opened in a short time. Wait a minute and try again.',
 };
 
 export interface ConsumeInput {
@@ -108,6 +117,14 @@ export class SensitiveRateLimiter {
       'oidc-token': { limit: env.OIDC_TOKEN_RATE_LIMIT, windowMs: minute },
       'integration-sync': { limit: env.INTEGRATION_SYNC_RATE_LIMIT, windowMs: minute },
       'integration-change': { limit: 30, windowMs: 5 * minute },
+      'change-request': { limit: env.CHANGE_REQUEST_RATE_LIMIT, windowMs: minute },
+      comment: { limit: env.COMMENT_RATE_LIMIT, windowMs: minute },
+      'share-create': { limit: env.SECRET_SHARE_RATE_LIMIT, windowMs: minute },
+      'share-retrieve': {
+        limit: env.SECRET_SHARE_RETRIEVE_RATE_LIMIT,
+        windowMs: minute,
+        resourceLimit: env.SECRET_SHARE_RETRIEVE_RESOURCE_RATE_LIMIT,
+      },
     };
   }
 

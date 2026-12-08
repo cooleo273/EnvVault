@@ -4,7 +4,7 @@ A centralized environment variable and secrets management platform for developer
 teams and enterprises: workspaces, projects, unlimited custom environments, and
 encrypted, versioned, audited secrets.
 
-> **Status: Phase 5C (integration automation, monitoring and notifications).**
+> **Status: Phase 6 (approvals, collaboration, temporary access and secret sharing).**
 > Authentication runs on **Neon Auth**. Workspaces, members and invitations (Phase 1), and
 > projects, custom environments and per environment access (Phase 2), are implemented.
 > Phase 3A added envelope encryption (AES-256-GCM, one data key per secret version); Phase 3B
@@ -21,6 +21,9 @@ encrypted, versioned, audited secrets.
 > Phase 5C adds durable integration jobs, opt in automation, independent approval,
 > monitoring and internal notifications. See the
 > [verification report](docs/integrations/phase-5c-verification.md).
+> Phase 6 adds reviewed change requests with multiple approvers, comments, an approval inbox,
+> temporary access that ends by itself, and expiring shares of single values. See
+> [docs/collaboration](docs/collaboration/change-requests.md).
 > **Do not store real secrets in EnvVault yet**: keys are self managed on the API host and the
 > remaining production blockers are listed in
 > [docs/security-hardening.md](docs/security-hardening.md#10-remaining-risks-and-production-blockers).
@@ -345,6 +348,12 @@ git-ignored; only `*.env.example` templates with placeholder values are committe
   limited to metadata and runtime loading, and their credentials are stored as keyed digests,
   shown once and exchanged for 15 minute tokens
   ([machine-identities.md](docs/machine-identities.md)).
+- Where a protected environment asks for reviewers, nobody writes to it directly, whatever
+  their role: changes arrive as change requests that someone else approves
+  ([change-requests.md](docs/collaboration/change-requests.md)).
+- A shared value is never copied: a share points at one encrypted version, a link stores only
+  the digest of its token, and comments are not encrypted, so keep values out of them
+  ([secret-sharing.md](docs/collaboration/secret-sharing.md)).
 - The local Docker setup is for development only.
 
 ## Contributing

@@ -94,6 +94,8 @@ model Environment {
   secrets                Secret[]
   accessPolicies         AccessPolicy[]
   changeRequests         ChangeRequest[]
+  temporaryAccessGrants  TemporaryAccessGrant[]
+  secretShares           SecretShare[]
   syncJobs               IntegrationSyncJob[]
   integrationApprovals   IntegrationApproval[]
   integrationMappings    IntegrationEnvironmentMapping[]

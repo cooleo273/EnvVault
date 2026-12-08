@@ -29,6 +29,10 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.
 
 vi.mock('./actions', () => actions);
 vi.mock('@/features/secrets/actions', () => secretActions);
+vi.mock('@/features/collaboration/actions', () => ({
+  createChangeRequestAction: vi.fn(),
+  reviewerOptionsAction: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
   usePathname: () => '/workspaces/w/projects/p/compare',

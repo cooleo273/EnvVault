@@ -134,6 +134,8 @@ export class SecretVault {
    * Encrypts a value under the active key for a new version and resolves its
    * key row. Writes nothing on failure (except the failure audit event).
    * Pass the same `keyRows` map for a batch to resolve each key row once.
+   * `versionId` is given only where the row id exists before the value does
+   * (a proposed value is stored on its change request item, under that id).
    */
   async seal(
     ctx: SecretRequestContext,
@@ -142,8 +144,8 @@ export class SecretVault {
     action: string,
     provenance: VersionProvenance,
     keyRows = new Map<string, string>(),
+    versionId = uuidV7(),
   ): Promise<NewSecretVersion> {
-    const versionId = uuidV7();
     let envelope: SecretEnvelope;
     try {
       envelope = await this.encryption.encryptSecret(value, this.context(ctx, secretId, versionId));

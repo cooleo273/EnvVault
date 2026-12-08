@@ -18,7 +18,15 @@ const CATEGORIES: Record<NotificationCategory, string> = {
   integration_failures: 'Failed synchronisations',
   integration_approvals: 'Approval requests and decisions',
   integration_health: 'Connection problems and drift',
+  change_requests: 'Change requests: reviews, decisions, comments and mentions',
+  temporary_access: 'Temporary access: granted, expiring, revoked and expired',
+  secret_sharing: 'Secret sharing: values shared with you and retrievals of your shares',
 };
+
+/** A path inside this app. Anything else is shown as text, so a stored link can never lead off site. */
+function isInternalPath(link: string | null): link is string {
+  return link !== null && /^\/(?![/\\])/.test(link);
+}
 
 export function NotificationsView({
   list,
@@ -64,13 +72,16 @@ export function NotificationsView({
           ) : null}
         </div>
         {list.items.length === 0 ? (
-          <EmptyState title="Nothing yet" description="Integration events will appear here." />
+          <EmptyState
+            title="Nothing yet"
+            description="Reviews, access changes, shares and integration events will appear here."
+          />
         ) : (
           <ul className="divide-y rounded-md border" aria-label="Notifications">
             {list.items.map((n) => (
               <li key={n.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
                 <span className={n.readAt ? 'text-muted-foreground' : 'font-medium'}>
-                  {n.link ? (
+                  {isInternalPath(n.link) ? (
                     <Link
                       className="focus-ring underline"
                       href={n.link}

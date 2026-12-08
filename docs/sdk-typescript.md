@@ -111,6 +111,37 @@ retried automatically; see [integrations/vercel.md](integrations/vercel.md).
 validate the status strictly need upgrading. See
 [integrations/sync-engine.md](integrations/sync-engine.md).
 
+### Approvals, temporary access and sharing
+
+`createChangeRequest`, `changeRequestReviewers`, `changeRequests`, `changeRequest`,
+`updateChangeRequest`, `submitChangeRequest`, `cancelChangeRequest`, `approveChangeRequest`,
+`rejectChangeRequest`, `applyChangeRequest`, `setChangeRequestReviewers`,
+`changeRequestActivity`, `changeRequestComments`, `createChangeRequestComment`,
+`updateChangeRequestComment`, `deleteChangeRequestComment`, `resolveChangeRequestComment`,
+`reopenChangeRequestComment`, `approvalInbox`, `temporaryAccessOptions`, `grantTemporaryAccess`,
+`requestTemporaryAccess`, `revokeTemporaryAccess`, `temporaryAccess`, `createSecretShare`,
+`secretShares`, `secretShareRecipients`, `secretShare`, `revokeSecretShare`, `receivedShares`,
+`retrieveReceivedShare`, `inspectShareLink` and `retrieveShareLink`.
+
+```ts
+const request = await client.createChangeRequest(ws, project, env, {
+  kind: 'SECRET_CHANGE',
+  title: 'Rotate the gateway key',
+  items: [{ operation: 'UPDATE', secretId, expectedRevision: 3, value: next }],
+});
+const stamp = { revision: request.revision, proposalDigest: request.proposalDigest };
+await reviewer.approveChangeRequest(ws, project, request.id, stamp);
+const applied = await applier.applyChangeRequest(ws, project, request.id, stamp);
+if (applied.status !== 'APPLIED') console.error(applied.status, applied.outcome);
+```
+
+`applyChangeRequest` resolves for `APPLIED`, `CONFLICTED` and `FAILED` alike: read `status`.
+`retrieveReceivedShare` and `retrieveShareLink` return a plaintext value and use up a retrieval,
+so they are not repeated automatically; keep their result out of logs. `inspectShareLink` and
+`retrieveShareLink` without `{ authenticated: true }` send no credentials. These routes need a
+person's session, so the machine client and the Python SDK do not have them. See
+[collaboration/change-requests.md](collaboration/change-requests.md).
+
 ## 3. People and the CLI
 
 ```ts

@@ -138,6 +138,23 @@ export const envSchema = z
     MAINTENANCE_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(15),
     /** Seconds between integration worker passes; 0 turns the worker and scheduler off. */
     INTEGRATION_WORKER_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(5),
+    /**
+     * Seconds between collaboration sweeps (expired change requests, temporary
+     * access and shares); 0 turns the sweep off. Expiry itself never depends on
+     * it: an expired grant or share is refused on every request.
+     */
+    COLLABORATION_SWEEP_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
+    /** Longest temporary access a person can be granted, in hours (ceiling 720). */
+    TEMPORARY_ACCESS_MAX_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+    /** Change request creations, revisions, decisions and applies by one user, per minute. */
+    CHANGE_REQUEST_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+    /** Comments by one user, per minute. */
+    COMMENT_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+    /** Secret shares created by one user, per minute. */
+    SECRET_SHARE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    /** Shared values opened by one signed in user, per minute, and per share. */
+    SECRET_SHARE_RETRIEVE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    SECRET_SHARE_RETRIEVE_RESOURCE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(10),
     /** Sync jobs one instance runs at a time. */
     INTEGRATION_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
     /** Minutes between scheduled connection checks; 0 turns them off. Failures back off from this. */

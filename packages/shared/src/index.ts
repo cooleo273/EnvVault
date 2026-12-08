@@ -24,4 +24,6 @@ export * from './domain/sync-job.js';
 export * from './schemas/integration-automation.js';
 export * from './schemas/integrations.js';
 export * from './schemas/notifications.js';
+export * from './domain/change-request.js';
+export * from './schemas/collaboration.js';
 export * from './schemas/error-catalog.js';

@@ -77,14 +77,16 @@ Creating a project makes the creator its **Project Admin**.
 
 ### Environment roles (granted per environment, ALLOW or DENY)
 
-| Role            | Permissions                                                         |
-| --------------- | ------------------------------------------------------------------- |
-| Metadata viewer | `environment:read`                                                  |
-| Maintainer      | `environment:read`, `environment:update`                            |
-| Deployer        | `environment:read`, `secret:list`, `environment:deploy`             |
-| Secret reader   | `environment:read`, `secret:list`, `secret:read`                    |
-| Secret writer   | plus `secret:write`, `secret:delete`, `change_request:create`       |
-| Approver        | `environment:read`, `secret:list`, `change_request:review` (future) |
+| Role            | Permissions                                                      |
+| --------------- | ---------------------------------------------------------------- |
+| Metadata viewer | `environment:read`                                               |
+| Maintainer      | `environment:read`, `environment:update`                         |
+| Deployer        | `environment:read`, `secret:list`, `environment:deploy`          |
+| Secret reader   | `environment:read`, `secret:list`, `secret:read`                 |
+| Secret writer   | plus `secret:write`, `secret:delete`, `change_request:create`    |
+| Approver        | `environment:read`, `secret:list`, `change_request:review`       |
+| Change applier  | `environment:read`, `secret:list`, `change_request:apply`        |
+| Secret sharer   | `environment:read`, `secret:list`, `secret:read`, `secret:share` |
 
 Examples:
 
@@ -340,3 +342,60 @@ Reusing `change_request:review` keeps one reviewer role: Environment Approver gr
 environment, and Phase 6 can build on it. Project Admins hold it too, so on a protected
 environment another Project Admin can approve; separation comes from the requester check, which
 the database enforces as well.
+
+## 14. Phase 6: approvals, temporary access and sharing
+
+### Catalog changes
+
+| Change                                                           | Why                                                                                     |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| New permission `secret:share` (sensitive, data plane)            | Sharing a value is a different act from reading it                                      |
+| `secret:share` added to **Project Admin**                        | Admins already read and export; on protected environments it still needs a direct grant |
+| New environment role **Change applier** (`environment-releaser`) | Applies approved requests without being able to write, review or read values            |
+| New environment role **Secret sharer** (`environment-sharer`)    | Reads and shares on one environment                                                     |
+
+No other built in role changed. Developer, Viewer and Deployment Operator hold neither
+`secret:share` nor `change_request:apply`. `catalog.test.ts` pins this. Existing workspaces
+receive the new roles and the Project Admin change when `pnpm db:sync-catalog` runs.
+
+`secret:share` and `change_request:apply` join the data plane set: on a protected environment
+they are never inherited from a project or workspace role and need a direct environment grant.
+`change_request:create` and `change_request:review` stay outside it, as in Phase 5C.
+
+### Who can do what
+
+| Action                                    | Requires                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Open a change request                     | `change_request:create` on the environment                                                     |
+| See a request, comment on it              | `environment:read` on its environment (the request is absent otherwise)                        |
+| Edit, submit a request                    | Being its requester                                                                            |
+| Cancel a request                          | Being its requester, or able to review it                                                      |
+| Approve or reject                         | `change_request:review` on the environment; not the requester                                  |
+| Decide an access request                  | `access_policy:manage`, plus `environment:protect` when protected; not the requester           |
+| Apply                                     | `change_request:apply` on the environment; a recent step up when protected                     |
+| Write directly                            | As before, unless the environment is protected and asks for reviewers: then nobody             |
+| Grant temporary access                    | `access_policy:manage`, plus `environment:protect` when protected; not to oneself              |
+| Ask for temporary access                  | `environment:read`                                                                             |
+| Revoke temporary access                   | The holder, or whoever could grant it                                                          |
+| Share a value                             | `secret:read` and `secret:share`; step up when protected; step up always for an anonymous link |
+| Revoke a share                            | Its creator, or `access_policy:manage` on the environment                                      |
+| Retrieve a share                          | Being the named recipient (or holding the link), while the creator still has both permissions  |
+| Approval inbox, temporary access overview | Workspace membership; rows are limited to environments the caller can see                      |
+
+### Decisions
+
+1. **Role never replaces review.** The direct write gate has no role exception. The executor
+   writes with the authority of the verified approvals, marked by the request id, and the gate
+   accepts only that.
+2. **Applying is separated from reviewing.** A project admin inherits review on a protected
+   environment but not apply, cannot approve their own request, and cannot write directly.
+3. **Approvals are rechecked at apply.** Each counted approval must come from someone who can
+   still review, so removing a reviewer's access also removes their pending approvals.
+4. **Temporary access is a grant.** The evaluation code did not change. DENY wins, expiry is
+   read on every request, and protected environments count only direct grants.
+5. **A share is not access.** It carries one value and depends on its creator's standing at
+   the moment of every retrieval.
+6. **Missing and forbidden look the same.** Requests, grants and shares outside the caller's
+   view answer `404`; every dead share answers `404 SHARE_NOT_AVAILABLE`.
+
+Machine tokens and CLI tokens are refused on all Phase 6 routes.

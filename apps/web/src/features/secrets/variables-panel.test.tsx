@@ -20,10 +20,17 @@ const actions = vi.hoisted(() => ({
   revealSecretAction: vi.fn(),
   confirmPasswordAction: vi.fn(),
 }));
+const collaboration = vi.hoisted(() => ({
+  createChangeRequestAction: vi.fn(),
+  reviewerOptionsAction: vi.fn(),
+  createShareAction: vi.fn(),
+  shareRecipientsAction: vi.fn(),
+}));
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 const search = vi.hoisted(() => ({ value: new URLSearchParams() }));
 
 vi.mock('./actions', () => actions);
+vi.mock('@/features/collaboration/actions', () => collaboration);
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
   usePathname: () => '/workspaces/w/projects/p/environments/e',
@@ -35,6 +42,12 @@ const { REVEAL_DURATION_MS } = await import('./secret-value-cell');
 
 const SYNTHETIC = 'synthetic-panel-value-77d2';
 const ALL = ['environment:read', 'secret:list', 'secret:read', 'secret:write', 'secret:delete'];
+const REVIEWER = {
+  id: '0199f000-0000-7000-8000-0000000000b1',
+  email: 'rev@example.test',
+  displayName: 'Rev',
+};
+const REQUEST_ID = '0199f000-0000-7000-8000-0000000000c1';
 
 function secret(overrides: Partial<SecretSummary> = {}): SecretSummary {
   return {
@@ -76,6 +89,7 @@ function renderPanel(
     list?: SecretList | null;
     permissions?: string[];
     isProtected?: boolean;
+    requiredApprovals?: number;
     archived?: boolean;
     missingKeys?: string[];
   } = {},
@@ -88,6 +102,7 @@ function renderPanel(
       list={options.list === undefined ? listOf([secret()]) : options.list}
       permissions={options.permissions ?? ALL}
       isProtected={options.isProtected ?? false}
+      requiredApprovals={options.requiredApprovals ?? 0}
       archived={options.archived ?? false}
       missingKeys={options.missingKeys ?? []}
       environmentName="Development"
@@ -98,6 +113,8 @@ function renderPanel(
 
 beforeEach(() => {
   for (const fn of Object.values(actions)) fn.mockReset();
+  for (const fn of Object.values(collaboration)) fn.mockReset();
+  collaboration.reviewerOptionsAction.mockResolvedValue({ ok: true, data: { items: [REVIEWER] } });
   router.replace.mockReset();
   router.refresh.mockReset();
   search.value = new URLSearchParams();
@@ -458,5 +475,84 @@ describe('VariablesPanel', () => {
   it('hides export without secret:export even when values can be read', () => {
     renderPanel({ permissions: ALL });
     expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
+  });
+
+  it('proposes a change request instead of writing where the environment asks for reviewers', async () => {
+    const user = userEvent.setup();
+    collaboration.createChangeRequestAction.mockResolvedValue({
+      ok: true,
+      data: { id: REQUEST_ID, status: 'PENDING_REVIEW' },
+    });
+    renderPanel({
+      isProtected: true,
+      requiredApprovals: 2,
+      permissions: [...ALL, 'change_request:create'],
+    });
+    expect(screen.getByText('Changes need 2 approvals')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Actions for DATABASE_URL' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const edit = await screen.findByRole('dialog', { name: 'Edit DATABASE_URL' });
+    await user.click(within(edit).getByRole('switch', { name: /Replace the value/ }));
+    await user.type(within(edit).getByLabelText(/^Value/), SYNTHETIC);
+    await user.click(within(edit).getByRole('button', { name: 'Propose change' }));
+    expect(actions.updateSecretAction).not.toHaveBeenCalled();
+
+    const propose = await screen.findByRole('dialog', { name: 'Propose change' });
+    expect(within(propose).getByLabelText(/^Title/)).toHaveValue('Update DATABASE_URL');
+    expect(propose).not.toHaveTextContent(SYNTHETIC);
+    await user.click(await within(propose).findByRole('checkbox', { name: /Rev/ }));
+    await user.click(within(propose).getByRole('button', { name: 'Create change request' }));
+    await waitFor(() => {
+      expect(collaboration.createChangeRequestAction).toHaveBeenCalledWith('w', 'p', 'e', {
+        kind: 'SECRET_CHANGE',
+        title: 'Update DATABASE_URL',
+        reviewerIds: [REVIEWER.id],
+        items: [
+          {
+            operation: 'UPDATE',
+            secretId: '0199f000-0000-7000-8000-000000000001',
+            expectedRevision: 3,
+            value: SYNTHETIC,
+          },
+        ],
+      });
+    });
+    const created = await screen.findByRole('dialog', { name: 'Change request created' });
+    expect(within(created).getByRole('link', { name: 'View request' })).toHaveAttribute(
+      'href',
+      `/workspaces/w/projects/p/change-requests/${REQUEST_ID}`,
+    );
+    expect(document.body).not.toHaveTextContent(SYNTHETIC);
+  });
+
+  it('offers the propose flow when a direct write is refused for needing review', async () => {
+    const user = userEvent.setup();
+    actions.deleteSecretAction.mockResolvedValue({
+      ok: false,
+      code: 'CHANGE_REQUEST_REQUIRED',
+      message: 'This environment asks for reviewers.',
+    });
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Actions for DATABASE_URL' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
+    const propose = await screen.findByRole('dialog', { name: 'Propose change' });
+    expect(within(propose).getByText('Delete DATABASE_URL')).toBeInTheDocument();
+  });
+
+  it('offers Share only with secret:share and secret:read', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Actions for DATABASE_URL' }));
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+    unmount();
+
+    renderPanel({ permissions: [...ALL, 'secret:share'] });
+    await user.click(screen.getByRole('button', { name: 'Actions for DATABASE_URL' }));
+    expect(await screen.findByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
   });
 });

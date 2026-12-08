@@ -79,4 +79,26 @@ describe('permission and role catalog', () => {
   it('keeps approvers from approving with write access', () => {
     expect(roleByKey('environment-approver').permissions).not.toContain('secret:write');
   });
+
+  it('gives sharing only to project admins and the sharer role', () => {
+    const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('secret:share')).map(
+      (r) => r.key,
+    );
+    expect(holders.sort()).toEqual(['environment-sharer', 'project-admin']);
+  });
+
+  it('separates reviewing a change from applying it and from writing directly', () => {
+    const releaser = roleByKey('environment-releaser').permissions;
+    expect(releaser).toContain('change_request:apply');
+    for (const other of ['change_request:review', 'secret:write', 'secret:read', 'secret:share']) {
+      expect(releaser).not.toContain(other);
+    }
+    expect(roleByKey('environment-approver').permissions).not.toContain('change_request:apply');
+    for (const key of ['project-developer', 'project-viewer', 'project-deployer']) {
+      const permissions = roleByKey(key).permissions;
+      for (const sensitive of ['change_request:apply', 'secret:share'] as const) {
+        expect(permissions).not.toContain(sensitive);
+      }
+    }
+  });
 });

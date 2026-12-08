@@ -186,12 +186,13 @@ model AccessPolicy {
   createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  environment         Environment          @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "access_policies_environment_fkey")
-  workspaceMembership WorkspaceMembership? @relation(fields: [workspaceId, workspaceMembershipId], references: [workspaceId, id], onDelete: Cascade, map: "access_policies_member_fkey")
+  environment         Environment           @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "access_policies_environment_fkey")
+  workspaceMembership WorkspaceMembership?  @relation(fields: [workspaceId, workspaceMembershipId], references: [workspaceId, id], onDelete: Cascade, map: "access_policies_member_fkey")
   /// Includes the project, so an identity can only be granted environments of its own project.
-  serviceIdentity     ServiceIdentity?     @relation(fields: [workspaceId, projectId, serviceIdentityId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "access_policies_service_identity_fkey")
-  role                Role                 @relation(fields: [workspaceId, roleId], references: [workspaceId, id], onDelete: NoAction, map: "access_policies_role_fkey")
-  createdBy           User?                @relation("AccessPolicyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  serviceIdentity     ServiceIdentity?      @relation(fields: [workspaceId, projectId, serviceIdentityId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "access_policies_service_identity_fkey")
+  role                Role                  @relation(fields: [workspaceId, roleId], references: [workspaceId, id], onDelete: NoAction, map: "access_policies_role_fkey")
+  createdBy           User?                 @relation("AccessPolicyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  temporaryGrant      TemporaryAccessGrant?
 
   @@unique([environmentId, workspaceMembershipId, roleId])
   @@unique([environmentId, serviceIdentityId, roleId])

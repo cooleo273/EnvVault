@@ -125,6 +125,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       'secret:rollback',
       'secret:export',
       'secret:runtime',
+      // Never inherited into a protected environment; export already lets this role take values out.
+      'secret:share',
       'service_identity:read',
       'service_identity:manage',
       'change_request:create',
@@ -233,9 +235,24 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
   {
     key: 'environment-approver',
     name: 'Approver',
-    description:
-      'Reviews change requests for this environment without reading values (future phase).',
+    description: 'Reviews change requests for this environment without reading values.',
     scope: 'ENVIRONMENT',
     permissions: ['environment:read', 'secret:list', 'change_request:review'],
+  },
+  {
+    key: 'environment-releaser',
+    name: 'Change applier',
+    description:
+      'Applies approved change requests in this environment. Cannot write values directly, review, or read them.',
+    scope: 'ENVIRONMENT',
+    permissions: ['environment:read', 'secret:list', 'change_request:apply'],
+  },
+  {
+    key: 'environment-sharer',
+    name: 'Secret sharer',
+    description:
+      'Reads values in this environment and shares single values with a named person or an expiring link.',
+    scope: 'ENVIRONMENT',
+    permissions: ['environment:read', 'secret:list', 'secret:read', 'secret:share'],
   },
 ];

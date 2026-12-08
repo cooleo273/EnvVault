@@ -240,3 +240,7 @@ export type RevealedSecret = z.infer<typeof revealedSecretSchema>;
 
 export const createdSecretSchema = z.object({ id: z.uuid(), revision: z.number().int() });
 export type CreatedSecret = z.infer<typeof createdSecretSchema>;
+
+/** The metadata validators, for proposals that carry the same fields (change requests). */
+export const secretDescriptionSchema = descriptionSchema;
+export const secretTagsSchema = tagsSchema;

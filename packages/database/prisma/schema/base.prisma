@@ -149,19 +149,54 @@ enum CredentialType {
   OIDC_FEDERATION
 }
 
+/// Transitions are listed in packages/shared/src/domain/change-request.ts and
+/// enforced by a trigger.
 enum ChangeRequestStatus {
-  OPEN
+  /// Waiting for reviewers. Named OPEN before Phase 6.
+  PENDING_REVIEW
   APPROVED
   REJECTED
   APPLIED
   CANCELLED
   EXPIRED
+  /// Visible to its author only as editable; nobody reviews it yet.
+  DRAFT
+  /// Applying started and has not finished.
+  EXECUTING
+  FAILED
+  /// A variable changed since the proposal was written.
+  CONFLICTED
+}
+
+enum ChangeRequestKind {
+  SECRET_CHANGE
+  SNAPSHOT_RESTORE
+  ACCESS_GRANT
 }
 
 enum SecretChangeOperation {
   CREATE
   UPDATE
   DELETE
+  /// Bring a deleted variable back.
+  RESTORE
+  /// Write an earlier version's value as a new version.
+  ROLLBACK
+  /// Change metadata only; no value.
+  METADATA
+}
+
+enum TemporaryAccessStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum SecretShareMode {
+  /// A named, signed in person. No token exists.
+  RECIPIENT
+  /// A bearer token, shown once to whoever created it.
+  LINK
 }
 
 enum ApprovalDecision {

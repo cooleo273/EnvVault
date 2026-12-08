@@ -30,6 +30,7 @@ export default async function EnvironmentLayout({
       ? [
           { href: `${base}/readiness`, label: 'Readiness' },
           { href: `${base}/snapshots`, label: 'Snapshots' },
+          { href: `${base}/shares`, label: 'Shares' },
         ]
       : []),
     ...(can('environment:update') || can('environment:protect') || can('access_policy:manage')

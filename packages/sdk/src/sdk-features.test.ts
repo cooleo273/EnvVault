@@ -482,3 +482,73 @@ describe('integration automation', () => {
     expect(fetch.mock.calls[1]?.[0]).toContain('/notifications/read-all');
   });
 });
+
+describe('collaboration routes', () => {
+  const ID = '0197a000-0000-7000-8000-000000000001';
+  const TOKEN = `evs_${'A'.repeat(43)}`;
+  const retrieved = {
+    shareId: ID,
+    key: 'API_KEY',
+    type: 'SECRET',
+    version: 1,
+    value: 'synthetic-share-value',
+    remainingRetrievals: 0,
+    expiresAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  function recording(body: unknown) {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json(200, body)));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    const sent = (index: number) => {
+      const [url, init] = fetch.mock.calls[index] ?? [];
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      return {
+        url: typeof url === 'string' ? url : '',
+        method: init?.method,
+        authorization: headers.authorization,
+      };
+    };
+    return { client, fetch, sent };
+  }
+
+  it('sends share link calls without credentials unless asked to', async () => {
+    const { client, sent } = recording(retrieved);
+    await client.retrieveShareLink(TOKEN);
+    await client.retrieveShareLink(TOKEN, { authenticated: true });
+    expect(sent(0)).toMatchObject({ method: 'POST', authorization: undefined });
+    expect(sent(0).url).toMatch(/\/share-links\/retrieve$/);
+    expect(sent(1).authorization).toBe('Bearer token');
+    expect(sent(1).url).toMatch(/\/share-links\/retrieve-authenticated$/);
+  });
+
+  it('never repeats a retrieval that uses up a share', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.reject(new TypeError('offline')));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      retries: 3,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    await expect(client.retrieveReceivedShare(ID)).rejects.toBeDefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('addresses the inbox, temporary access and comment routes', async () => {
+    const { client, sent } = recording({ items: [], page: 1, pageSize: 20, total: 0 });
+    await client.temporaryAccess(ID, { page: 2 });
+    await client.secretShares(ID, ID, ID);
+    await client.changeRequests(ID, ID, { view: 'requested', q: 'rotate' });
+    expect(sent(0).url).toContain(`/workspaces/${ID}/temporary-access?page=2`);
+    expect(sent(1).url).toContain(`/environments/${ID}/shares`);
+    expect(sent(2).url).toContain(`/projects/${ID}/change-requests?view=requested&q=rotate`);
+  });
+
+  it('rejects a response that does not match the contract', async () => {
+    const { client } = recording({ ...retrieved, value: 7 });
+    await expect(client.retrieveReceivedShare(ID)).rejects.toBeDefined();
+  });
+});

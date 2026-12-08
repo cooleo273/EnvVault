@@ -366,3 +366,45 @@ Remaining risks:
 4. Not tested against the live Vercel API or a real Docker daemon; see the
    manual acceptance steps in [integrations/vercel.md](integrations/vercel.md)
    and [integrations/docker.md](integrations/docker.md).
+
+## 15. Phase 6: approvals, temporary access and sharing
+
+New surfaces: proposals holding encrypted values before review, a second path to plaintext
+(share retrieval, two routes of which are public), expiring grants, and free text comments.
+
+| Risk                                                | Control                                                                                                                                  | Test                                                 |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Self approval                                       | Refused by the service and by a trigger, also for named reviewers                                                                        | `collaboration.int-spec.ts`, `collaboration.test.ts` |
+| One reviewer counted twice                          | Unique index per request, reviewer and revision; approvals counted per distinct eligible reviewer                                        | both                                                 |
+| Approving one proposal, applying another            | Decisions carry revision and digest; a trigger refuses any other; edits create a revision and drop approvals; digest recomputed at apply | both                                                 |
+| Approval by someone who lost access                 | Eligibility recomputed for every counted approval at apply; lapsed approvals return the request to review                                | `collaboration.int-spec.ts`                          |
+| Admin bypassing review through role                 | Direct write gate has no role exception; `change_request:apply` is data plane                                                            | `collaboration.int-spec.ts`                          |
+| Applying twice, or two appliers racing              | Row lock plus the `APPROVED` to `EXECUTING` transition; terminal states have no exits (trigger)                                          | both                                                 |
+| Applying over newer changes                         | `expectedRevision` per item; mismatch makes the request `CONFLICTED` and writes nothing                                                  | `collaboration.int-spec.ts`                          |
+| Partial apply                                       | All items and the final state commit in one transaction                                                                                  | `collaboration.int-spec.ts`                          |
+| Values in requests, audit, notifications or logs    | Values encrypted on arrival; responses, summaries, audit metadata and notifications built from metadata only                             | `collaboration.int-spec.ts` (scans every table)      |
+| Stored XSS through titles or comments               | Plain text only, control characters refused, rendered as text by React, no HTML sink                                                     | `collaboration.int-spec.ts`, Playwright              |
+| Mentions used to probe membership or leak a request | Only people who can already see the environment can be mentioned                                                                         | `collaboration.int-spec.ts`                          |
+| Temporary access outliving its term                 | Expiry evaluated on every request by the existing policy code; sweep is housekeeping only; expiry immutable                              | both                                                 |
+| Temporary access used to escalate                   | Grantor needs the permissions of a permanent grant; no self grant; DENY wins; maximum lifetime enforced by the server                    | `collaboration.int-spec.ts`                          |
+| Share token theft from the database                 | Only a SHA-256 digest of a 256 bit token is stored; the token is returned once                                                           | both                                                 |
+| Share token in logs or referrers                    | Token travels in the URL fragment and in request bodies, never in a path or query                                                        | `collaboration.int-spec.ts`                          |
+| Retrieving more often than allowed                  | One conditional `UPDATE` takes a retrieval; a check constraint caps the count                                                            | both (concurrent retrievals)                         |
+| Share outliving its creator's access                | Creator's `secret:read` and `secret:share` rechecked at every retrieval                                                                  | `collaboration.int-spec.ts`                          |
+| Share routes as an existence oracle                 | Every refusal is `404 SHARE_NOT_AVAILABLE`; `inspect` returns no names                                                                   | `collaboration.int-spec.ts`                          |
+| Guessing tokens or share ids                        | 256 bit tokens; rate limits per client address, per user and per share                                                                   | `collaboration.int-spec.ts`                          |
+| Cross tenant ids in any route                       | Scoped lookups by workspace, project and environment; composite foreign keys                                                             | both                                                 |
+| Cached plaintext                                    | `Cache-Control: no-store` on every Phase 6 route                                                                                         | `collaboration.int-spec.ts`                          |
+
+Remaining risks:
+
+1. Comments are stored as plain text and are not scanned. A value pasted into a comment is
+   readable by everyone who can see the request and is kept in backups. The form warns; nothing
+   prevents it.
+2. A recipient can copy a retrieved value. Revoking a share does not rotate the secret.
+3. An anonymous link is a bearer credential for its lifetime (at most 24 hours and 3 uses).
+4. A snapshot restore requested through review commits separately from the record of its
+   outcome; a crash between the two leaves the request `FAILED` although the restore happened.
+5. Deciding a request does not need step up. Applying on a protected environment does.
+6. Project admins can review on protected environments. Separation rests on the requester
+   check and on `change_request:apply` needing a direct grant.

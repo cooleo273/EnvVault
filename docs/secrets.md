@@ -461,3 +461,15 @@ the catalog was synced. Still owed there, each only after explicit approval:
 - Measure the import of 500 variables and a 1000 variable export over Neon's latency (the
   transactions allow 60 seconds and use one statement per batch).
 - Confirm that `audit_events` stays under the metadata limit for the largest batches.
+
+## 14. Review and sharing (Phase 6)
+
+1. On a protected environment with `requiredApprovals` above 0, the write routes in section 4,
+   import, bulk writes, rollback and snapshot restore answer `409 CHANGE_REQUEST_REQUIRED`.
+   The change is proposed as a [change request](collaboration/change-requests.md) instead and
+   applied through the same services, so versions, validation and audit events are unchanged.
+2. A proposed value is encrypted on arrival like a version and is never returned. Applying an
+   `UPDATE` appends a version; history is never rewritten.
+3. One value can be [shared](collaboration/secret-sharing.md) with a named member or through an
+   expiring link. A share points at one immutable version and needs `secret:share` next to
+   `secret:read`.

@@ -36,6 +36,8 @@ export const PERMISSIONS = {
   'secret:rollback': 'Restore a previous secret version',
   'secret:export': 'Export decrypted values in bulk (download as a file)',
   'secret:runtime': 'Load decrypted values into a local process (envvault run); never a file',
+  'secret:share':
+    'Share one secret value with a named person or through an expiring link (also needs secret:read)',
   'service_identity:read':
     'View machine identities, their credentials (never the tokens) and grants',
   'service_identity:manage':
@@ -74,6 +76,7 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permiss
   'secret:rollback',
   'secret:export',
   'secret:runtime',
+  'secret:share',
   'service_identity:manage',
   'access_policy:manage',
   'change_request:apply',

@@ -1,7 +1,12 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { createRepositories, type Repositories } from '@envvault/database';
 import { currentEnvironmentPermissions } from '../auth/current-access.js';
-import { AUTH_ERROR_CODES, type PermissionKey } from '@envvault/shared';
+import {
+  AUTH_ERROR_CODES,
+  COLLABORATION_ERROR_CODES,
+  directWritesRequireChangeRequest,
+  type PermissionKey,
+} from '@envvault/shared';
 import type { AuthorizedEnvironment, MachinePrincipal, Principal } from '../auth/principal.js';
 import { ApiException } from '../common/api-exception.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -23,6 +28,13 @@ export interface MachineRequestContext {
 /** Either kind of caller, for decryption and audit (never for permission checks). */
 export type VaultContext = SecretRequestContext | MachineRequestContext;
 
+/** Permissions whose use changes what an environment holds. */
+const WRITE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<PermissionKey>([
+  'secret:write',
+  'secret:delete',
+  'secret:rollback',
+]);
+
 /**
  * Capability checks for secret routes, on top of the global guard.
  *
@@ -36,6 +48,10 @@ export type VaultContext = SecretRequestContext | MachineRequestContext;
  *   metadata read  secret:list     value read  secret:read
  *   create/update  secret:write    delete      secret:delete
  *   restore        secret:delete
+ *
+ * Every write path of the API asks here, so this is also where a protected
+ * environment with a reviewer count refuses direct writes: there a change
+ * arrives only as an approved change request, whatever the caller holds.
  */
 @Injectable()
 export class SecretAuthorizationService {
@@ -49,6 +65,18 @@ export class SecretAuthorizationService {
     action: string,
     secretId?: string,
   ): Promise<void> {
+    if (
+      WRITE_PERMISSIONS.has(permission) &&
+      !ctx.environment.changeRequestId &&
+      directWritesRequireChangeRequest(ctx.environment)
+    ) {
+      await this.recordDenial(ctx, action, secretId, { reason: 'change_request_required' });
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        COLLABORATION_ERROR_CODES.CHANGE_REQUEST_REQUIRED,
+        'This environment requires review. Propose the change as a change request.',
+      );
+    }
     if (ctx.environment.permissions.has(permission)) return;
     await this.recordDenial(ctx, action, secretId, { permission });
     throw new ApiException(
@@ -98,7 +126,12 @@ export class SecretAuthorizationService {
       ctx.principal.userId,
       ctx.environment.scope,
     );
-    const missing = permissions.filter((p) => !current.has(p));
+    // An applied change request acts on its approvals, not on the applier's
+    // own write access; what must still hold is the right to apply.
+    const needed: readonly PermissionKey[] = ctx.environment.changeRequestId
+      ? ['change_request:apply']
+      : permissions;
+    const missing = needed.filter((p) => !current.has(p));
     if (missing.length === 0) return;
     await this.recordDenial(ctx, action, undefined, {
       reason: 'access_changed',

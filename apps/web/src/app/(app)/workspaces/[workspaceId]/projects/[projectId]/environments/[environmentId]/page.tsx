@@ -113,6 +113,7 @@ export default async function EnvironmentPage({
           list={secrets}
           permissions={environment.permissions}
           isProtected={environment.isProtected}
+          requiredApprovals={environment.requiredApprovals}
           archived={environment.status === 'ARCHIVED'}
           missingKeys={missingKeys}
           environmentName={environment.name}
@@ -171,7 +172,7 @@ export default async function EnvironmentPage({
             <dt className="text-muted-foreground">Protection</dt>
             <dd>
               {environment.isProtected
-                ? `Protected${environment.requiredApprovals > 0 ? ` · ${String(environment.requiredApprovals)} approval(s) planned` : ''}`
+                ? `Protected${environment.requiredApprovals > 0 ? ` · changes need ${String(environment.requiredApprovals)} ${environment.requiredApprovals === 1 ? 'approval' : 'approvals'} through a change request` : ''}`
                 : 'Not protected'}
             </dd>
             <dt className="text-muted-foreground">Created</dt>

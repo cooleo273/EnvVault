@@ -79,6 +79,7 @@ export async function backgroundEnvironment(
       grants: context.grants,
     }),
     isProtected: context.environment.isProtected,
+    requiredApprovals: context.environment.requiredApprovals,
     archived: context.environment.status === 'ARCHIVED',
   };
 }

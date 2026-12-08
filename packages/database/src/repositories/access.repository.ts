@@ -13,9 +13,30 @@ export interface EnvironmentAccessContext {
     projectId: string;
     workspaceId: string;
     isProtected: boolean;
+    /** Reviewers the environment asks for before a change is applied. */
+    requiredApprovals: number;
     status: EnvironmentStatus;
   };
   grants: { effect: 'ALLOW' | 'DENY'; expiresAt: Date | null; permissions: string[] }[];
+}
+
+export interface WorkspaceAccess {
+  projects: {
+    id: string;
+    name: string;
+    status: ProjectStatus;
+    /** Null without an explicit project membership. */
+    rolePermissions: string[] | null;
+  }[];
+  environments: {
+    id: string;
+    projectId: string;
+    name: string;
+    isProtected: boolean;
+    requiredApprovals: number;
+    status: EnvironmentStatus;
+    grants: EnvironmentAccessContext['grants'];
+  }[];
 }
 
 const rolePermissionsSelect = {
@@ -80,6 +101,7 @@ export class AccessRepository {
         projectId: true,
         workspaceId: true,
         isProtected: true,
+        requiredApprovals: true,
         status: true,
         accessPolicies: {
           where: { workspaceMembershipId },
@@ -101,6 +123,70 @@ export class AccessRepository {
         effect: policy.effect,
         expiresAt: policy.expiresAt,
         permissions: policy.role.permissions.map((p) => p.permission.key),
+      })),
+    };
+  }
+
+  /**
+   * Everything needed to evaluate one member's access across a workspace in
+   * two queries: each live project with the member's project role, and each
+   * live environment with the member's own grants. The caller evaluates them
+   * with the same policy functions as the request guard.
+   */
+  async loadWorkspace(
+    workspaceId: string,
+    workspaceMembershipId: string,
+  ): Promise<WorkspaceAccess> {
+    const [projects, environments] = await Promise.all([
+      this.db.project.findMany({
+        where: { workspaceId, deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          memberships: {
+            where: { workspaceMembershipId },
+            select: { role: { select: rolePermissionsSelect } },
+            take: 1,
+          },
+        },
+      }),
+      this.db.environment.findMany({
+        where: { workspaceId, deletedAt: null },
+        select: {
+          id: true,
+          projectId: true,
+          name: true,
+          isProtected: true,
+          requiredApprovals: true,
+          status: true,
+          accessPolicies: {
+            where: { workspaceMembershipId },
+            select: {
+              effect: true,
+              expiresAt: true,
+              role: {
+                select: { permissions: { select: { permission: { select: { key: true } } } } },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    return {
+      projects: projects.map((p) => ({
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        rolePermissions: p.memberships[0]?.role.permissions.map((x) => x.permission.key) ?? null,
+      })),
+      environments: environments.map(({ accessPolicies, ...env }) => ({
+        ...env,
+        grants: accessPolicies.map((policy) => ({
+          effect: policy.effect,
+          expiresAt: policy.expiresAt,
+          permissions: policy.role.permissions.map((p) => p.permission.key),
+        })),
       })),
     };
   }

@@ -9,6 +9,13 @@ import {
 } from './automation.repository.js';
 import { NotificationRepository } from './notification.repository.js';
 import { SyncJobRepository } from './sync-job.repository.js';
+import {
+  ApprovalInboxRepository,
+  ChangeRequestCommentRepository,
+  ChangeRequestRepository,
+  SecretShareRepository,
+  TemporaryAccessRepository,
+} from './collaboration.repository.js';
 import { IdempotencyRepository } from './idempotency.repository.js';
 import { MaintenanceJobRepository, RetentionRepository } from './retention.repository.js';
 import { KeyMaintenanceRepository } from './key-maintenance.repository.js';
@@ -71,6 +78,26 @@ export {
 } from './automation.repository.js';
 export { NotificationRepository, type NewNotification } from './notification.repository.js';
 export {
+  ApprovalInboxRepository,
+  ChangeRequestCommentRepository,
+  ChangeRequestRepository,
+  SecretShareRepository,
+  TemporaryAccessRepository,
+  type ChangeRequestCommentRecord,
+  type ChangeRequestItemRecord,
+  type ChangeRequestListFilter,
+  type ChangeRequestRecord,
+  type ChangeRequestViewFilter,
+  type InboxIntegrationApproval,
+  type NewChangeRequest,
+  type NewChangeRequestItem,
+  type ProposedEnvelope,
+  type SecretShareRecord,
+  type StoredChangeRequestItem,
+  type TemporaryAccessGrantRecord,
+  type TemporaryAccessListFilter,
+} from './collaboration.repository.js';
+export {
   OidcTrustRepository,
   type NewOidcBinding,
   type OidcBindingForExchange,
@@ -111,6 +138,7 @@ export {
   AccessRepository,
   type EnvironmentAccessContext,
   type ProjectAccessContext,
+  type WorkspaceAccess,
 } from './access.repository.js';
 export { AccessPolicyRepository, type EnvironmentGrantRecord } from './access-policy.repository.js';
 export {
@@ -229,6 +257,11 @@ export function createRepositories(db: DbClient) {
     automationRules: new AutomationRuleRepository(db),
     integrationApprovals: new IntegrationApprovalRepository(db),
     notifications: new NotificationRepository(db),
+    changeRequests: new ChangeRequestRepository(db),
+    changeRequestComments: new ChangeRequestCommentRepository(db),
+    temporaryAccess: new TemporaryAccessRepository(db),
+    secretShares: new SecretShareRepository(db),
+    approvalInbox: new ApprovalInboxRepository(db),
     memberships: new MembershipRepository(db),
     projects: new ProjectRepository(db),
     projectMembers: new ProjectMemberRepository(db),

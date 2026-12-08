@@ -51,6 +51,7 @@ export function ProjectHeader({
     ...(can('service_identity:read') || can('integration:read')
       ? [{ href: `${base}/integrations`, label: 'Integrations' }]
       : []),
+    { href: `${base}/change-requests`, label: 'Change requests' },
     { href: `${base}/activity`, label: 'Activity' },
     ...(can('project:update') || can('project:archive') || can('project:delete')
       ? [{ href: `${base}/settings`, label: 'Settings' }]

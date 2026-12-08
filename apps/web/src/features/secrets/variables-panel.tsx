@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  directWritesRequireChangeRequest,
   type EnvironmentSummary,
   SECRET_TYPE_LABELS,
   SECRET_TYPES,
@@ -37,6 +38,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/textarea';
+import { ProposeChangeDialog } from '@/features/collaboration/propose-change-dialog';
+import {
+  type ChangeProposal,
+  proposalForDelete,
+  proposalForRestore,
+} from '@/features/collaboration/proposal';
+import { ShareDialog } from '@/features/collaboration/share-dialog';
 import { cn } from '@/lib/utils';
 import { deleteSecretAction, restoreSecretAction, type SecretActionResult } from './actions';
 import { BulkBar, type SelectedSecret } from './bulk-bar';
@@ -78,6 +86,8 @@ export interface VariablesPanelProps {
   list: SecretList | null;
   permissions: readonly string[];
   isProtected: boolean;
+  /** Approvals the environment asks for. Above zero on a protected environment, writes go through change requests. */
+  requiredApprovals?: number;
   archived: boolean;
   /** Expected key names from the environment template that have no variable yet. */
   missingKeys: readonly string[];
@@ -102,6 +112,7 @@ export function VariablesPanel({
   list,
   permissions,
   isProtected,
+  requiredApprovals = 0,
   archived,
   missingKeys,
   environmentName,
@@ -123,11 +134,19 @@ export function VariablesPanel({
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [historyOf, setHistoryOf] = useState<SecretSummary | null>(null);
+  const [proposal, setProposal] = useState<ChangeProposal | null>(null);
+  const [sharing, setSharing] = useState<SecretSummary | null>(null);
 
   const can = (permission: string) => permissions.includes(permission);
-  const canWrite = can('secret:write') && !archived;
-  const canDelete = can('secret:delete') && !archived;
+  const requiresChangeRequest = directWritesRequireChangeRequest({
+    isProtected,
+    requiredApprovals,
+  });
+  const canPropose = can('change_request:create');
+  const canWrite = (requiresChangeRequest ? canPropose : can('secret:write')) && !archived;
+  const canDelete = (requiresChangeRequest ? canPropose : can('secret:delete')) && !archived;
   const canReveal = can('secret:read');
+  const canShare = can('secret:share') && canReveal && !archived;
   const canExport = can('secret:export') && can('secret:read');
   const canRollback = can('secret:rollback') && !archived;
   const status = params.get('status') === 'deleted' ? 'deleted' : 'active';
@@ -371,13 +390,23 @@ export function VariablesPanel({
                 History
               </DropdownMenuItem>
             ) : null}
+            {status === 'active' && s.hasValue && canShare ? (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setSharing(s);
+                }}
+              >
+                Share
+              </DropdownMenuItem>
+            ) : null}
             {status === 'active' && canDelete ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="text-danger"
                   onSelect={() => {
-                    setDeleting(s);
+                    if (requiresChangeRequest) setProposal(proposalForDelete(s));
+                    else setDeleting(s);
                   }}
                 >
                   Delete
@@ -387,9 +416,19 @@ export function VariablesPanel({
             {status === 'deleted' && canDelete ? (
               <DropdownMenuItem
                 onSelect={() => {
-                  void report(
-                    restoreSecretAction(workspaceId, projectId, environmentId, s.id),
-                  ).catch(() => undefined);
+                  if (requiresChangeRequest) {
+                    setProposal(proposalForRestore(s));
+                    return;
+                  }
+                  void restoreSecretAction(workspaceId, projectId, environmentId, s.id).then(
+                    (result) => {
+                      if (!result.ok && result.code === 'CHANGE_REQUEST_REQUIRED') {
+                        setProposal(proposalForRestore(s));
+                        return;
+                      }
+                      void report(Promise.resolve(result)).catch(() => undefined);
+                    },
+                  );
                 }}
               >
                 <RotateCcw aria-hidden="true" />
@@ -481,6 +520,13 @@ export function VariablesPanel({
             dot={false}
           />
         ) : null}
+        {requiresChangeRequest ? (
+          <StatusBadge
+            tone="info"
+            label={`Changes need ${String(requiredApprovals)} ${requiredApprovals === 1 ? 'approval' : 'approvals'}`}
+            dot={false}
+          />
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
           <div className="flex rounded-md border" role="group" aria-label="Show">
             {(['active', 'deleted'] as const).map((value) => (
@@ -501,7 +547,7 @@ export function VariablesPanel({
               </Button>
             ))}
           </div>
-          {canWrite && status === 'active' ? (
+          {canWrite && !requiresChangeRequest && status === 'active' ? (
             <Button
               size="sm"
               variant="outline"
@@ -699,6 +745,32 @@ export function VariablesPanel({
           {...(dialog.mode === 'add' && dialog.key ? { initialKey: dialog.key } : {})}
           knownKeys={knownKeys}
           categories={list?.facets.categories ?? []}
+          requiresChangeRequest={requiresChangeRequest}
+        />
+      ) : null}
+      {proposal ? (
+        <ProposeChangeDialog
+          workspaceId={workspaceId}
+          projectId={projectId}
+          environmentId={environmentId}
+          proposal={proposal}
+          open
+          onOpenChange={(open) => {
+            if (!open) setProposal(null);
+          }}
+        />
+      ) : null}
+      {sharing ? (
+        <ShareDialog
+          key={sharing.id}
+          workspaceId={workspaceId}
+          projectId={projectId}
+          environmentId={environmentId}
+          secret={{ id: sharing.id, key: sharing.key }}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSharing(null);
+          }}
         />
       ) : null}
 
@@ -762,15 +834,20 @@ export function VariablesPanel({
         destructive
         onConfirm={async () => {
           if (!deleting) return;
-          await report(
-            deleteSecretAction(
-              workspaceId,
-              projectId,
-              environmentId,
-              deleting.id,
-              deleting.revision,
-            ),
+          const result = await deleteSecretAction(
+            workspaceId,
+            projectId,
+            environmentId,
+            deleting.id,
+            deleting.revision,
           );
+          // The page can be older than the environment's review setting.
+          if (!result.ok && result.code === 'CHANGE_REQUEST_REQUIRED') {
+            setProposal(proposalForDelete(deleting));
+            setDeleting(null);
+            return;
+          }
+          await report(Promise.resolve(result));
           setDeleting(null);
         }}
       />
