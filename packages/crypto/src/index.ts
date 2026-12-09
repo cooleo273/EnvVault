@@ -111,3 +111,4 @@ export {
   type WorkspaceKeyProviderOptions,
 } from './kek/workspace-key-provider.js';
 export { startDevOpenBao, type DevOpenBao } from './openbao/dev-server.js';
+export { createSafeFetch, isPublicAddress, type SafeFetchOptions } from './outbound/safe-fetch.js';
