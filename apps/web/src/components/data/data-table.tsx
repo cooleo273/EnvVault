@@ -52,6 +52,12 @@ export interface DataTableProps<T> {
   initialSort?: DataTableSort;
   /** Filters, search and actions rendered above the table. */
   toolbar?: React.ReactNode;
+  /**
+   * Keeps the column headers in view on a long table. From the `md` width up the
+   * table scrolls inside its own frame, which is what a header can stick to; a
+   * phone keeps one scroll, the page's.
+   */
+  stickyHeader?: boolean;
   className?: string;
 }
 
@@ -89,6 +95,7 @@ export function DataTable<T>({
   pageSize = 25,
   initialSort,
   toolbar,
+  stickyHeader = false,
   className,
 }: DataTableProps<T>) {
   const [preferredDensity] = useTableDensity();
@@ -148,7 +155,10 @@ export function DataTable<T>({
         <>
           <div
             data-density={density}
-            className="overflow-x-auto rounded-lg border bg-surface"
+            className={cn(
+              'overflow-x-auto rounded-lg border bg-surface',
+              stickyHeader && 'md:max-h-[calc(100dvh-14rem)] md:overflow-y-auto',
+            )}
             // Scrollable region must be keyboard reachable.
             tabIndex={0}
             role="region"
@@ -156,7 +166,13 @@ export function DataTable<T>({
           >
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">{caption}</caption>
-              <thead className="sticky top-0 z-10 bg-surface-muted">
+              <thead
+                className={cn(
+                  'bg-surface-muted',
+                  // A collapsed border scrolls away from a stuck header; a shadow stays.
+                  stickyHeader && 'sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--border)]',
+                )}
+              >
                 <tr className="border-b">
                   {columns.map((column) => {
                     const sortedBy = sort?.columnId === column.id ? sort.direction : undefined;

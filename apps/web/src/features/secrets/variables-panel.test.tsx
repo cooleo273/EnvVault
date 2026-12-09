@@ -207,9 +207,82 @@ describe('VariablesPanel', () => {
     expect(actions.confirmPasswordAction).toHaveBeenCalledWith('pw-synthetic');
   });
 
+  it('copies a hidden value without ever showing it', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    actions.revealSecretAction.mockResolvedValue({
+      ok: true,
+      data: { value: SYNTHETIC, version: 2, type: 'SECRET' },
+    });
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: 'Copy DATABASE_URL' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(SYNTHETIC);
+    });
+    expect(screen.queryByTestId('secret-value')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(SYNTHETIC);
+    expect(screen.getByRole('button', { name: 'Reveal DATABASE_URL' })).toBeInTheDocument();
+    writeText.mockRestore();
+  });
+
+  it('asks for the password before copying, then copies and still shows nothing', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    actions.revealSecretAction
+      .mockResolvedValueOnce({ ok: false, code: 'STEP_UP_REQUIRED', message: 'Confirm' })
+      .mockResolvedValueOnce({ ok: true, data: { value: SYNTHETIC, version: 2, type: 'SECRET' } });
+    actions.confirmPasswordAction.mockResolvedValue({ ok: true, data: undefined });
+    renderPanel({ isProtected: true });
+    await user.click(screen.getByRole('button', { name: 'Copy DATABASE_URL' }));
+    expect(writeText).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm your password' });
+    await user.type(within(dialog).getByLabelText(/Password/), 'pw-synthetic');
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(SYNTHETIC);
+    });
+    expect(document.body).not.toHaveTextContent(SYNTHETIC);
+    writeText.mockRestore();
+  });
+
+  it('counts down to the moment a shown value hides', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      actions.revealSecretAction.mockResolvedValue({
+        ok: true,
+        data: { value: SYNTHETIC, version: 2, type: 'SECRET' },
+      });
+      renderPanel();
+      await user.click(screen.getByRole('button', { name: 'Reveal DATABASE_URL' }));
+      expect(await screen.findByTestId('reveal-countdown')).toHaveTextContent('30 s');
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(screen.getByTestId('reveal-countdown')).toHaveTextContent('20 s');
+      act(() => {
+        vi.advanceTimersByTime(REVEAL_DURATION_MS);
+      });
+      expect(screen.queryByTestId('reveal-countdown')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks credentials apart from plain configuration', () => {
+    renderPanel({
+      list: listOf([secret(), secret({ id: 'b', key: 'LOG_LEVEL', type: 'STRING' })]),
+    });
+    const [credential, plain] = screen.getAllByTestId('secret-type');
+    expect(credential).toHaveTextContent('Secret');
+    expect(credential).toHaveAttribute('data-tone', 'protected');
+    expect(plain).toHaveAttribute('data-tone', 'neutral');
+  });
+
   it('hides controls the caller lacks permissions for', () => {
     renderPanel({ permissions: ['environment:read', 'secret:list'] });
     expect(screen.queryByRole('button', { name: /Reveal/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Copy DATABASE_URL/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add variable' })).not.toBeInTheDocument();
   });
 

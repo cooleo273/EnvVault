@@ -10,19 +10,26 @@ import {
   type SecretType,
 } from '@envvault/shared';
 import {
+  Braces,
   Download,
   FileUp,
+  Hash,
   KeyRound,
+  type LucideIcon,
   MoreHorizontal,
   PlusIcon,
   RotateCcw,
   SearchX,
+  ToggleLeft,
+  Type,
+  WrapText,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { type DataTableColumn, DataTable } from '@/components/data/data-table';
 import { FilterDropdown } from '@/components/data/filter-dropdown';
 import { Pagination } from '@/components/data/pagination';
+import { RelativeTime } from '@/components/data/relative-time';
 import { SearchInput } from '@/components/data/search-input';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { EmptyState, ErrorState } from '@/components/feedback/states';
@@ -46,6 +53,7 @@ import {
 } from '@/features/collaboration/proposal';
 import { ShareDialog } from '@/features/collaboration/share-dialog';
 import { credentialHref } from '@/features/lifecycle/format';
+import type { Tone } from '@/design/tokens';
 import { cn } from '@/lib/utils';
 import { deleteSecretAction, restoreSecretAction, type SecretActionResult } from './actions';
 import { BulkBar, type SelectedSecret } from './bulk-bar';
@@ -57,18 +65,16 @@ import { VariableDialog } from './variable-dialog';
 import { InheritedVariableIndicator } from '@/features/intelligence/inherited-variables';
 
 const NO_CATEGORY = 'none';
+/** Credentials stand apart from plain configuration; the icon tells the shapes apart. */
+const TYPE_BADGES: Record<SecretType, { icon: LucideIcon; tone: Tone }> = {
+  STRING: { icon: Type, tone: 'neutral' },
+  SECRET: { icon: KeyRound, tone: 'protected' },
+  BOOLEAN: { icon: ToggleLeft, tone: 'neutral' },
+  NUMBER: { icon: Hash, tone: 'neutral' },
+  JSON: { icon: Braces, tone: 'neutral' },
+  MULTILINE: { icon: WrapText, tone: 'neutral' },
+};
 const NO_SELECTION: ReadonlyMap<string, SelectedSecret> = new Map();
-const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-
-function ago(iso: string): string {
-  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
-  if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return relative.format(hours, 'hour');
-  return relative.format(Math.round(hours / 24), 'day');
-}
-
 /** ConfirmDialog stays open on a thrown error, so failures are reported and rethrown. */
 async function report(result: Promise<SecretActionResult>): Promise<void> {
   const outcome = await result;
@@ -260,12 +266,15 @@ export function VariablesPanel({
             ) : null}
           </span>
           {s.description ? (
-            <span className="truncate text-sm text-muted-foreground" title={s.description}>
+            <span
+              className="truncate text-sm text-muted-foreground in-data-[density=compact]:hidden"
+              title={s.description}
+            >
               {s.description}
             </span>
           ) : null}
           {s.tags.length > 0 ? (
-            <span className="flex flex-wrap gap-1">
+            <span className="flex flex-wrap gap-1 in-data-[density=compact]:hidden">
               {s.tags.map((t) => (
                 <button
                   key={t}
@@ -310,7 +319,12 @@ export function VariablesPanel({
       hideBelow: 'sm',
       cell: (s) => (
         <span className="flex items-center gap-1.5">
-          <StatusBadge tone="neutral" label={SECRET_TYPE_LABELS[s.type]} dot={false} />
+          <StatusBadge
+            tone={TYPE_BADGES[s.type].tone}
+            icon={TYPE_BADGES[s.type].icon}
+            label={SECRET_TYPE_LABELS[s.type]}
+            data-testid="secret-type"
+          />
           {s.currentVersion !== null ? (
             <span
               className="font-mono text-2xs text-muted-foreground"
@@ -342,12 +356,11 @@ export function VariablesPanel({
         const when = status === 'deleted' && s.deletedAt ? s.deletedAt : s.updatedAt;
         const who = status === 'deleted' ? s.deletedBy : s.updatedBy;
         return (
-          <span
+          <RelativeTime
+            iso={when}
             className="text-xs whitespace-nowrap text-muted-foreground"
-            title={`${dateTime.format(new Date(when))}${who ? ` by ${who.displayName ?? who.email}` : ''}`}
-          >
-            {ago(when)}
-          </span>
+            {...(who ? { detail: ` by ${who.displayName ?? who.email}` } : {})}
+          />
         );
       },
     },
@@ -537,7 +550,7 @@ export function VariablesPanel({
             dot={false}
           />
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
           <div className="flex rounded-md border" role="group" aria-label="Show">
             {(['active', 'deleted'] as const).map((value) => (
               <Button
@@ -653,6 +666,7 @@ export function VariablesPanel({
           data={items}
           getRowId={(s) => s.id}
           pageSize={false}
+          stickyHeader
           status={list ? 'ready' : 'error'}
           emptyState={emptyState}
           errorState={

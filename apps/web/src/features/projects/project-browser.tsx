@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { Pagination } from '@/components/data/pagination';
+import { RelativeTime } from '@/components/data/relative-time';
 import { SearchInput } from '@/components/data/search-input';
 import { EmptyState } from '@/components/feedback/states';
 import { StatusBadge } from '@/components/feedback/status-badge';
@@ -15,15 +16,6 @@ import { NativeSelect } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { setFavoriteAction } from './actions';
 import { ProjectAvatar } from './visual';
-
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-function ago(iso: string): string {
-  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
-  if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return relative.format(hours, 'hour');
-  return relative.format(Math.round(hours / 24), 'day');
-}
 
 function FavoriteButton({
   workspaceId,
@@ -194,7 +186,7 @@ export function ProjectBrowser({
                   <ProjectAvatar icon={p.icon} color={p.color} size="sm" />
                   {p.name}
                   {p.lastVisitedAt ? (
-                    <span className="text-xs text-muted-foreground">{ago(p.lastVisitedAt)}</span>
+                    <RelativeTime iso={p.lastVisitedAt} className="text-xs text-muted-foreground" />
                   ) : null}
                 </Link>
               </li>
@@ -362,7 +354,7 @@ export function ProjectBrowser({
                     <AccessLabel project={p} />
                   </td>
                   <td className="hidden px-4 py-2 text-sm text-muted-foreground lg:table-cell">
-                    {ago(p.updatedAt)}
+                    <RelativeTime iso={p.updatedAt} />
                   </td>
                   <td className="px-2 py-2">
                     <FavoriteButton workspaceId={workspaceId} project={p} />
