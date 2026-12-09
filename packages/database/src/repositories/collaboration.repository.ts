@@ -239,6 +239,16 @@ export class ChangeRequestRepository {
     await this.db.$queryRaw`SELECT 1 FROM "change_requests" WHERE "id" = ${id}::uuid FOR UPDATE`;
   }
 
+  /**
+   * Locks the request unless another transaction holds it. False means it is
+   * being worked on right now, or is gone; the caller leaves it for later.
+   */
+  async tryLock(id: string): Promise<boolean> {
+    const rows = await this.db.$queryRaw<unknown[]>`
+      SELECT 1 FROM "change_requests" WHERE "id" = ${id}::uuid FOR UPDATE SKIP LOCKED`;
+    return rows.length === 1;
+  }
+
   async list(
     filter: ChangeRequestListFilter,
   ): Promise<{ items: ChangeRequestRecord[]; total: number }> {

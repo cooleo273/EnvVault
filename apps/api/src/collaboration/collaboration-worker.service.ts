@@ -85,6 +85,9 @@ export class CollaborationWorkerService implements OnApplicationBootstrap, OnApp
     ) => {
       const moved = await withTransaction(this.database.client, async (tx) => {
         const inTx = createRepositories(tx);
+        // A request someone is applying right now is theirs to close; waiting
+        // on its lock would stall every sweep behind one slow restore.
+        if (!(await inTx.changeRequests.tryLock(row.id))) return false;
         const done = await inTx.changeRequests.transition(row.id, from, to, {
           now,
           ...(to === 'FAILED'

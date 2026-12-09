@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createRepositories } from '../../src/repositories/index.js';
+import { withTransaction } from '../../src/transaction.js';
 import {
   createSecret,
   createTenant,
@@ -91,6 +93,26 @@ describe('approvals and collaboration constraints', () => {
         'change_requests_digest_chk',
       );
       await expectViolation(request({ revision: 0 }), 'check', 'change_requests_revision_chk');
+    });
+
+    it('reports a request another transaction holds as busy, without waiting for it', async () => {
+      const r = await request();
+      const repos = createRepositories(db);
+      await withTransaction(db, async (tx) => {
+        await createRepositories(tx).changeRequests.lock(r.id);
+        const started = Date.now();
+        const second = await withTransaction(db, (other) =>
+          createRepositories(other).changeRequests.tryLock(r.id),
+        );
+        expect(second).toBe(false);
+        expect(Date.now() - started).toBeLessThan(2_000);
+      });
+      expect(
+        await withTransaction(db, (tx) => createRepositories(tx).changeRequests.tryLock(r.id)),
+      ).toBe(true);
+      expect(await repos.changeRequests.tryLock('00000000-0000-7000-8000-000000000000')).toBe(
+        false,
+      );
     });
   });
 

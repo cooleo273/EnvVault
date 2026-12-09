@@ -86,9 +86,11 @@ const ATTEMPTED = 'change_request.applied';
  * reviewers who are still eligible approved this exact revision. A second
  * apply then finds it no longer APPROVED. Secret changes are written in one
  * transaction together with the move to APPLIED, through the same vault and
- * repositories as direct writes, so history stays append only. Whatever goes
- * wrong after the start is recorded as CONFLICTED or FAILED; nothing is left
- * half applied.
+ * repositories as direct writes, so history stays append only. A snapshot
+ * restore does the same through hooks inside the restore transaction. Whatever
+ * goes wrong after the start is recorded as CONFLICTED or FAILED; nothing is
+ * left half applied, and a request is never recorded as failed when its change
+ * was committed.
  */
 @Injectable()
 export class ChangeRequestExecutor {
@@ -221,8 +223,13 @@ export class ChangeRequestExecutor {
           ? await this.applySecrets(caller, ctx, record)
           : await this.applySnapshot(caller, marked, record);
     } catch (error) {
-      outcome = this.classify(error);
-      await this.finish(caller, record, outcome);
+      const failed = this.classify(error);
+      const recorded = await this.finish(caller, record, failed);
+      // Whoever closed the request recorded it and told people; a lost
+      // reply to a commit that went through is the one case nobody announced.
+      const stored = recorded ? failed : await this.storedOutcome(record);
+      if (stored?.status !== 'APPLIED' && !recorded) return this.requests.get(caller, id);
+      outcome = stored ?? failed;
     }
     await this.announce(caller, record, outcome);
     return this.requests.get(caller, id);
@@ -269,14 +276,18 @@ export class ChangeRequestExecutor {
     };
   }
 
-  /** Records a run that did not end in APPLIED. */
+  /**
+   * Records a run that did not end in APPLIED. Returns whether this call
+   * closed the request: false when it had already left EXECUTING, or when
+   * the outcome could not be written.
+   */
   private async finish(
     caller: ProjectCaller,
     record: ChangeRequestRecord,
     outcome: Outcome,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
-      await withTransaction(this.database.client, async (tx) => {
+      return await withTransaction(this.database.client, async (tx) => {
         const repos = createRepositories(tx);
         const moved = await repos.changeRequests.transition(
           record.id,
@@ -284,7 +295,7 @@ export class ChangeRequestExecutor {
           outcome.status,
           { now: new Date(), outcome: outcome.detail },
         );
-        if (!moved) return;
+        if (!moved) return false;
         await this.requests.audit(
           repos,
           caller,
@@ -297,11 +308,32 @@ export class ChangeRequestExecutor {
           },
           'FAILURE',
         );
+        return true;
       });
     } catch (error) {
       // The sweeper fails requests left in EXECUTING, so this is not lost.
       this.logger.error(`Could not record a change request outcome (${errorLabel(error)})`);
+      return false;
     }
+  }
+
+  /** What the database holds for a request this run did not close. Null while it is still open. */
+  private async storedOutcome(record: ChangeRequestRecord): Promise<Outcome | null> {
+    const current = await createRepositories(this.database.client)
+      .changeRequests.get(record.workspaceId, record.id)
+      .catch(() => null);
+    const status = current?.status;
+    if (status !== 'APPLIED' && status !== 'CONFLICTED' && status !== 'FAILED') return null;
+    const stored = (current?.outcome ?? {}) as Partial<Outcome['detail']>;
+    return {
+      status,
+      detail: {
+        code: typeof stored.code === 'string' ? stored.code : null,
+        message: typeof stored.message === 'string' ? stored.message : null,
+        applied: typeof stored.applied === 'number' ? stored.applied : 0,
+        conflicts: Array.isArray(stored.conflicts) ? stored.conflicts.map(String) : [],
+      },
+    };
   }
 
   private async announce(
@@ -600,31 +632,42 @@ export class ChangeRequestExecutor {
       changeReason: string | null;
       expectedState: { id: string; revision: number }[];
     };
-    const result = await this.snapshots.restore(caller, environment, payload.snapshotId, {
-      expectedState: payload.expectedState,
-      removeAdded: payload.removeAdded,
-      changeReason: payload.changeReason ?? undefined,
-    });
-    const detail = {
-      code: null,
-      message: null,
-      applied: result.updated + result.undeleted + result.deleted,
-      conflicts: [],
-    };
-    // The restore committed on its own; this only records that it did.
-    await withTransaction(this.database.client, async (tx) => {
-      const repos = createRepositories(tx);
-      await repos.changeRequests.transition(record.id, ['EXECUTING'], 'APPLIED', {
-        now: new Date(),
-        appliedById: caller.principal.userId,
-        outcome: detail,
-      });
-      await this.requests.audit(repos, caller, record, ATTEMPTED, {
-        revision: record.revision,
-        snapshotId: payload.snapshotId,
-        changes: detail.applied,
-      });
-    });
+    const detail = { code: null, message: null, applied: 0, conflicts: [] as string[] };
+    await this.snapshots.restore(
+      caller,
+      environment,
+      payload.snapshotId,
+      {
+        expectedState: payload.expectedState,
+        removeAdded: payload.removeAdded,
+        changeReason: payload.changeReason ?? undefined,
+      },
+      {
+        // Holding the row from the first statement keeps the sweeper from
+        // failing a request whose restore is about to commit.
+        before: async (repos) => {
+          await repos.changeRequests.lock(record.id);
+          const current = await repos.changeRequests.get(record.workspaceId, record.id);
+          if (current?.status !== 'EXECUTING') {
+            throw invalidState('This request is no longer being applied.');
+          }
+        },
+        after: async (repos, counts) => {
+          detail.applied = counts.updated + counts.undeleted + counts.deleted;
+          const moved = await repos.changeRequests.transition(record.id, ['EXECUTING'], 'APPLIED', {
+            now: new Date(),
+            appliedById: caller.principal.userId,
+            outcome: detail,
+          });
+          if (!moved) throw invalidState('This request is no longer being applied.');
+          await this.requests.audit(repos, caller, record, ATTEMPTED, {
+            revision: record.revision,
+            snapshotId: payload.snapshotId,
+            changes: detail.applied,
+          });
+        },
+      },
+    );
     return { status: 'APPLIED', detail };
   }
 }

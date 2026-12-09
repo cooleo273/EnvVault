@@ -3,6 +3,7 @@ import {
   createRepositories,
   type NewSecretVersion,
   Prisma,
+  type Repositories,
   type SecretMetadataPatch,
   type SnapshotEntryData,
   type SnapshotRecord,
@@ -48,6 +49,19 @@ type CreateInput = z.output<typeof createSnapshotInputSchema>;
 type ListQuery = z.output<typeof listSnapshotsQuerySchema>;
 type DiffInput = z.output<typeof snapshotDiffInputSchema>;
 type RestoreInput = z.output<typeof restoreSnapshotInputSchema>;
+
+type RestoreCounts = Omit<RestoreResult, 'snapshotId'>;
+
+/**
+ * Work that must commit or roll back together with a restore. Both run inside
+ * the restore transaction; a hook that throws undoes the whole restore.
+ */
+export interface RestoreHooks {
+  /** Runs before anything is written. */
+  before?: (repos: Repositories) => Promise<void>;
+  /** Runs after the last write, with what the restore changed. */
+  after?: (repos: Repositories, counts: RestoreCounts) => Promise<void>;
+}
 
 /** Field changes between two metadata records, including a rename. */
 function changedFields(from: VariableMeta, to: VariableMeta): (MetaField | 'key')[] {
@@ -333,6 +347,7 @@ export class SnapshotService {
     environment: AuthorizedEnvironment,
     snapshotId: string,
     input: RestoreInput,
+    hooks: RestoreHooks = {},
   ): Promise<RestoreResult> {
     const ctx = this.ctx(caller, environment);
     await this.requireRestore(ctx, snapshotId, false);
@@ -428,6 +443,7 @@ export class SnapshotService {
           this.database.client,
           async (tx) => {
             const repos = createRepositories(tx);
+            await hooks.before?.(repos);
             await this.authorization.recheck(
               ctx,
               repos,
@@ -496,6 +512,7 @@ export class SnapshotService {
               { snapshotId, ...counts },
               { resourceType: 'environment' },
             );
+            await hooks.after?.(repos, counts);
             return counts;
           },
           { timeoutMs: 60_000 },
