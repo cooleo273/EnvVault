@@ -26,7 +26,12 @@ export interface KeyMetadata extends KeyReference {
 }
 
 /** What a data key is for. Bound into the wrapping AAD (domain separation). */
-export type DataKeyPurpose = 'secret-value' | 'integration-credential' | 'workspace-kek';
+export type DataKeyPurpose =
+  | 'secret-value'
+  | 'integration-credential'
+  | 'workspace-kek'
+  /** The credential EnvVault holds for a customer's own key provider. */
+  | 'provider-credential';
 
 /**
  * Context a wrapped data key is bound to. Wrapping authenticates these fields,

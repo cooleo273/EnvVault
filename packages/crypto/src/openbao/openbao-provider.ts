@@ -23,7 +23,16 @@ import { TransitClient, type TransitClientOptions, transitKeyVersion } from './t
 
 export const OPENBAO_PROVIDER_ID = 'openbao';
 
+/** What a root provider wraps: workspace keys, and the credentials of customer key providers. */
+const ROOT_PURPOSES: ReadonlySet<string> = new Set(['workspace-kek', 'provider-credential']);
+
 export interface OpenBaoProviderOptions extends TransitClientOptions {
+  /**
+   * The id stored with what this provider wraps. The platform's instance
+   * keeps the default; a customer's own instance gets another, so a wrapping
+   * made by one is never presented to the other.
+   */
+  readonly providerId?: string;
   /**
    * Called when the provider refuses the token. Returns whether a new sign in
    * is worth trying; the call is then repeated once, and never more.
@@ -40,7 +49,7 @@ export interface OpenBaoProviderOptions extends TransitClientOptions {
  * knows about versions comes from the ciphertexts it gets back.
  */
 export class OpenBaoTransitProvider implements KeyManagementProvider {
-  readonly providerId = OPENBAO_PROVIDER_ID;
+  readonly providerId: string;
   readonly #transit: TransitClient;
   readonly #keyId: string;
   readonly #onTokenRefused: (() => boolean) | undefined;
@@ -48,6 +57,7 @@ export class OpenBaoTransitProvider implements KeyManagementProvider {
 
   constructor(options: OpenBaoProviderOptions) {
     assertServerRuntime();
+    this.providerId = options.providerId ?? OPENBAO_PROVIDER_ID;
     this.#transit = new TransitClient(options);
     this.#keyId = `${options.mount}/${options.keyName}`;
     this.#onTokenRefused = options.onTokenRefused;
@@ -64,7 +74,7 @@ export class OpenBaoTransitProvider implements KeyManagementProvider {
   }
 
   #context(context: DataKeyContext): Buffer {
-    if (context.purpose !== 'workspace-kek') {
+    if (!ROOT_PURPOSES.has(context.purpose)) {
       throw new CryptoInputError('This key provider wraps workspace keys only');
     }
     return encodeProviderContext(context);
@@ -73,7 +83,7 @@ export class OpenBaoTransitProvider implements KeyManagementProvider {
   async validateKeyConfiguration(): Promise<KeyConfigurationReport> {
     const probe = randomBytes(DATA_KEY_BYTES);
     const context = encodeAad(AAD_DOMAINS.selfTest, [
-      ['provider', OPENBAO_PROVIDER_ID],
+      ['provider', this.providerId],
       ['keyId', this.#keyId],
     ]);
     try {

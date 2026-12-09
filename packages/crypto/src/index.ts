@@ -112,3 +112,8 @@ export {
 } from './kek/workspace-key-provider.js';
 export { startDevOpenBao, type DevOpenBao } from './openbao/dev-server.js';
 export { createSafeFetch, isPublicAddress, type SafeFetchOptions } from './outbound/safe-fetch.js';
+export {
+  ProviderCredentialCipher,
+  type ProviderCredentialContext,
+  type ProviderCredentialEnvelope,
+} from './kek/provider-credential.js';

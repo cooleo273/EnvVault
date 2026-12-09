@@ -21,6 +21,8 @@ export const AAD_DOMAINS = {
   integrationCredential: 'envvault/integration-credential',
   /** Wrapping of a workspace key encryption key by a root key provider. */
   workspaceKekWrap: 'envvault/workspace-kek-wrap',
+  /** Encryption of the credential for a customer's own key provider. */
+  providerCredential: 'envvault/provider-credential',
 } as const;
 
 export type AadDomain = (typeof AAD_DOMAINS)[keyof typeof AAD_DOMAINS];
