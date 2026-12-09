@@ -4221,8 +4221,8 @@ var require_util2 = __commonJS({
         request.headersList.append("origin", serializedOrigin, true);
       }
     }
-    function coarsenTime(timestamp3, crossOriginIsolatedCapability) {
-      return timestamp3;
+    function coarsenTime(timestamp4, crossOriginIsolatedCapability) {
+      return timestamp4;
     }
     function clampAndCoarsenConnectionTimingInfo(connectionTimingInfo, defaultStartTime, crossOriginIsolatedCapability) {
       if (!connectionTimingInfo?.startTime || connectionTimingInfo.startTime < defaultStartTime) {
@@ -11797,10 +11797,10 @@ var require_dns = __commonJS({
         return ip;
       }
       setRecords(origin, addresses) {
-        const timestamp3 = Date.now();
+        const timestamp4 = Date.now();
         const records = { records: { 4: null, 6: null } };
         for (const record2 of addresses) {
-          record2.timestamp = timestamp3;
+          record2.timestamp = timestamp4;
           if (typeof record2.ttl === "number") {
             record2.ttl = Math.min(record2.ttl, this.#maxTTL);
           } else {
@@ -18346,12 +18346,12 @@ var require_eventsource_stream = __commonJS({
       }
       return true;
     }
-    function isFieldName(line2, length, field) {
+    function isFieldName(line3, length, field) {
       if (length !== field.length) {
         return false;
       }
       for (let i = 0; i < length; i++) {
-        if (line2[i] !== field[i]) {
+        if (line3[i] !== field[i]) {
           return false;
         }
       }
@@ -18497,31 +18497,31 @@ var require_eventsource_stream = __commonJS({
        * @param {Buffer} line
        * @param {EventSourceStreamEvent} event
        */
-      parseLine(line2, event) {
-        if (line2.length === 0) {
+      parseLine(line3, event) {
+        if (line3.length === 0) {
           return;
         }
-        const colonPosition = line2.indexOf(COLON);
+        const colonPosition = line3.indexOf(COLON);
         if (colonPosition === 0) {
           return;
         }
-        let fieldLength = line2.length;
-        let valueStart = line2.length;
+        let fieldLength = line3.length;
+        let valueStart = line3.length;
         if (colonPosition !== -1) {
           fieldLength = colonPosition;
           valueStart = colonPosition + 1;
-          if (line2[valueStart] === SPACE) {
+          if (line3[valueStart] === SPACE) {
             ++valueStart;
           }
         }
-        if (isFieldName(line2, fieldLength, DATA)) {
+        if (isFieldName(line3, fieldLength, DATA)) {
           if (this.maxEventSize > 0 && this.dataLineCount >= this.maxDataLines) {
             throw createMaxEventSizeExceededError();
           }
-          const valueBytes = line2.length - valueStart;
+          const valueBytes = line3.length - valueStart;
           const dataSize = this.eventFieldSizes.data + (event.data === void 0 ? 0 : 1) + valueBytes;
           this.setEventFieldSize("data", dataSize);
-          const value = line2.toString("utf8", valueStart);
+          const value = line3.toString("utf8", valueStart);
           if (event.data === void 0) {
             event.data = value;
           } else {
@@ -18531,24 +18531,24 @@ ${value}`;
           this.dataLineCount++;
           return;
         }
-        if (isFieldName(line2, fieldLength, RETRY)) {
-          if (isASCIINumberBytes(line2, valueStart)) {
-            this.setEventFieldSize("retry", line2.length - valueStart);
-            event.retry = line2.toString("utf8", valueStart);
+        if (isFieldName(line3, fieldLength, RETRY)) {
+          if (isASCIINumberBytes(line3, valueStart)) {
+            this.setEventFieldSize("retry", line3.length - valueStart);
+            event.retry = line3.toString("utf8", valueStart);
           }
           return;
         }
-        if (isFieldName(line2, fieldLength, ID)) {
-          if (isValidLastEventIdBytes(line2, valueStart)) {
-            this.setEventFieldSize("id", line2.length - valueStart);
-            event.id = line2.toString("utf8", valueStart);
+        if (isFieldName(line3, fieldLength, ID)) {
+          if (isValidLastEventIdBytes(line3, valueStart)) {
+            this.setEventFieldSize("id", line3.length - valueStart);
+            event.id = line3.toString("utf8", valueStart);
           }
           return;
         }
-        if (isFieldName(line2, fieldLength, EVENT)) {
-          if (valueStart < line2.length) {
-            this.setEventFieldSize("event", line2.length - valueStart);
-            event.event = line2.toString("utf8", valueStart);
+        if (isFieldName(line3, fieldLength, EVENT)) {
+          if (valueStart < line3.length) {
+            this.setEventFieldSize("event", line3.length - valueStart);
+            event.event = line3.toString("utf8", valueStart);
           }
         }
       }
@@ -23105,8 +23105,8 @@ var Doc = class {
     const lines = content.split("\n").filter((x) => x);
     const minIndent = Math.min(...lines.map((x) => x.length - x.trimStart().length));
     const dedented = lines.map((x) => x.slice(minIndent)).map((x) => " ".repeat(this.indent * 2) + x);
-    for (const line2 of dedented) {
-      this.content.push(line2);
+    for (const line3 of dedented) {
+      this.content.push(line3);
     }
   }
   compile() {
@@ -40592,7 +40592,8 @@ var ENVIRONMENT_ROLE_KEYS = [
   "environment-exporter",
   "environment-approver",
   "environment-releaser",
-  "environment-sharer"
+  "environment-sharer",
+  "environment-rotator"
 ];
 var environmentRoleKeySchema = external_exports.enum(ENVIRONMENT_ROLE_KEYS);
 var scopedRoleSchema = roleRefSchema.extend({
@@ -42563,7 +42564,9 @@ var NOTIFICATION_CATEGORIES = [
   "integration_health",
   "change_requests",
   "temporary_access",
-  "secret_sharing"
+  "secret_sharing",
+  "credential_lifecycle",
+  "security_alerts"
 ];
 var notificationCategorySchema = external_exports.enum(NOTIFICATION_CATEGORIES);
 var NOTIFICATION_TYPES = {
@@ -42593,7 +42596,19 @@ var NOTIFICATION_TYPES = {
   accessExpired: "temporary_access.expired",
   secretShared: "secret_share.created",
   shareRetrieved: "secret_share.retrieved",
-  shareExpired: "secret_share.expired"
+  shareExpired: "secret_share.expired",
+  credentialExpiring: "credential.expiring",
+  credentialExpired: "credential.expired",
+  rotationApprovalRequired: "rotation.approval_required",
+  rotationStarted: "rotation.started",
+  rotationCompleted: "rotation.completed",
+  rotationFailed: "rotation.failed",
+  rotationValidationFailed: "rotation.validation_failed",
+  rotationRevocationFailed: "rotation.revocation_failed",
+  rotationSyncIncomplete: "rotation.sync_incomplete",
+  securityAlert: "security.alert",
+  securityAlertEscalated: "security.alert_escalated",
+  securityAlertAssigned: "security.alert_assigned"
 };
 var NOTIFICATION_CATEGORY_OF = {
   [NOTIFICATION_TYPES.connectionAuthFailed]: "integration_health",
@@ -42622,7 +42637,19 @@ var NOTIFICATION_CATEGORY_OF = {
   [NOTIFICATION_TYPES.accessExpired]: "temporary_access",
   [NOTIFICATION_TYPES.secretShared]: "secret_sharing",
   [NOTIFICATION_TYPES.shareRetrieved]: "secret_sharing",
-  [NOTIFICATION_TYPES.shareExpired]: "secret_sharing"
+  [NOTIFICATION_TYPES.shareExpired]: "secret_sharing",
+  [NOTIFICATION_TYPES.credentialExpiring]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.credentialExpired]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationApprovalRequired]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationStarted]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationCompleted]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationFailed]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationValidationFailed]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationRevocationFailed]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.rotationSyncIncomplete]: "credential_lifecycle",
+  [NOTIFICATION_TYPES.securityAlert]: "security_alerts",
+  [NOTIFICATION_TYPES.securityAlertEscalated]: "security_alerts",
+  [NOTIFICATION_TYPES.securityAlertAssigned]: "security_alerts"
 };
 var notificationSchema = external_exports.object({
   id: external_exports.uuid(),
@@ -42663,7 +42690,12 @@ var CHANGE_REQUEST_STATUSES = [
   "FAILED",
   "CONFLICTED"
 ];
-var CHANGE_REQUEST_KINDS = ["SECRET_CHANGE", "SNAPSHOT_RESTORE", "ACCESS_GRANT"];
+var CHANGE_REQUEST_KINDS = [
+  "SECRET_CHANGE",
+  "SNAPSHOT_RESTORE",
+  "ACCESS_GRANT",
+  "SECRET_ROTATION"
+];
 var SECRET_CHANGE_OPERATIONS = [
   "CREATE",
   "UPDATE",
@@ -42884,6 +42916,8 @@ var changeRequestSchema = changeRequestSummarySchema.extend({
     durationMinutes: external_exports.number().int(),
     reason: external_exports.string()
   }).nullable(),
+  /** The rotation a SECRET_ROTATION request releases when approved. */
+  rotation: external_exports.object({ rotationId: external_exports.uuid() }).nullable(),
   reviewers: external_exports.array(external_exports.object({
     user: userRef3,
     assignedAt: timestamp2,
@@ -43165,6 +43199,505 @@ var reviewerOptionsSchema = external_exports.object({ items: external_exports.ar
 var requestedTemporaryAccessSchema = external_exports.object({ changeRequestId: external_exports.uuid() });
 var shareRecipientOptionsSchema = external_exports.object({
   items: external_exports.array(external_exports.object({ workspaceMembershipId: external_exports.uuid(), user: userRef3 }))
+});
+
+// ../shared/dist/domain/lifecycle.js
+var LIFECYCLE_HEALTH = ["ACTIVE", "EXPIRING_SOON", "EXPIRED", "UNKNOWN"];
+var LIFECYCLE_WORKFLOW = [
+  "IDLE",
+  "ROTATION_PENDING",
+  "ROTATING",
+  "VALIDATION_FAILED",
+  "ROTATION_FAILED",
+  "REVOKED"
+];
+var LIFECYCLE_STATUSES = [
+  "ACTIVE",
+  "EXPIRING_SOON",
+  "EXPIRED",
+  "ROTATION_PENDING",
+  "ROTATING",
+  "VALIDATION_FAILED",
+  "ROTATION_FAILED",
+  "REVOKED",
+  "UNKNOWN"
+];
+var CREDENTIAL_CATEGORIES = [
+  "API_KEY",
+  "ACCESS_TOKEN",
+  "DATABASE",
+  "PASSWORD",
+  "CERTIFICATE",
+  "SIGNING_KEY",
+  "WEBHOOK_SECRET",
+  "OTHER"
+];
+var ROTATION_MODES = ["MANUAL", "MANAGED"];
+var EXPIRY_SOURCES = ["MANUAL", "PROVIDER"];
+var VALIDATION_STATUSES = [
+  "VALID",
+  "INVALID",
+  "EXPIRED",
+  "INSUFFICIENT_SCOPE",
+  "UNVERIFIABLE",
+  "ERROR"
+];
+var LIFECYCLE_DEFAULTS = {
+  warningDays: [30, 14, 7, 1],
+  maxWarningThresholds: 8,
+  maxNotifyUsers: 10,
+  maxSyncTargets: 10,
+  maxAttempts: 5,
+  /** A rotation waits this long for its synchronisation jobs before reporting them incomplete. */
+  syncWaitMinutes: 30,
+  rotationRequestTtlDays: 7,
+  escalateAfterHours: 24,
+  /** Automatic rotation ahead of a known expiry starts this many days before it. */
+  autoRotateLeadDays: 7,
+  /** Finished rotations and resolved alerts are kept this long. */
+  historyRetentionDays: 365
+};
+var ROTATION_STATUSES = [
+  "AWAITING_APPROVAL",
+  "QUEUED",
+  "RUNNING",
+  "RETRY_SCHEDULED",
+  /** Parked on purpose: synchronisation jobs still running, or a grace period before revocation. */
+  "WAITING",
+  "SUCCEEDED",
+  /** The new value is stored and current, but something after that did not finish. */
+  "PARTIAL",
+  "FAILED",
+  "CANCELLED",
+  /** The provider may or may not have acted. A person has to look before anything is repeated. */
+  "NEEDS_ATTENTION"
+];
+var ROTATION_STEPS = [
+  "AUTHORIZE",
+  "CREATE",
+  "VALIDATE",
+  "STORE",
+  "SYNC",
+  "ACTIVATE",
+  "REVOKE",
+  "COMPLETE"
+];
+var ROTATION_TRIGGERS = ["MANUAL", "SCHEDULED", "EXPIRING", "RETRY"];
+var ALERT_SEVERITIES = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
+var ALERT_KINDS = ["SIGNAL", "EVENT"];
+var ALERT_STATUSES = ["OPEN", "ACKNOWLEDGED", "RESOLVED"];
+var ALERT_TYPES = [
+  "credential.expiring",
+  "credential.expired",
+  "rotation.failed",
+  "rotation.validation_failed",
+  "rotation.revocation_failed",
+  "rotation.sync_incomplete",
+  "rotation.needs_attention",
+  "access.excessive_reveals",
+  "access.repeated_denials",
+  "access.large_exports",
+  "auth.repeated_failures",
+  "machine.token_failures",
+  "permissions.rapid_changes",
+  "environment.protection_changed",
+  "integration.repeated_failures"
+];
+var DETECTION_RULE_LIMITS = {
+  minWindowMinutes: 1,
+  maxWindowMinutes: 1440,
+  minThreshold: 1,
+  maxThreshold: 1e4
+};
+
+// ../shared/dist/schemas/lifecycle.js
+var CONTROL6 = /[\p{Cc}\p{Cf}]/u;
+var line2 = (max) => external_exports.string().trim().max(max, `Use at most ${String(max)} characters`).refine((v) => !CONTROL6.test(v), "Remove control characters");
+var timestamp3 = external_exports.iso.datetime();
+var userRef4 = external_exports.object({ id: external_exports.uuid(), email: external_exports.string(), displayName: external_exports.string().nullable() });
+var lifecycleStatusSchema = external_exports.enum(LIFECYCLE_STATUSES);
+var lifecycleHealthSchema = external_exports.enum(LIFECYCLE_HEALTH);
+var lifecycleWorkflowSchema = external_exports.enum(LIFECYCLE_WORKFLOW);
+var credentialCategorySchema = external_exports.enum(CREDENTIAL_CATEGORIES);
+var rotationModeSchema = external_exports.enum(ROTATION_MODES);
+var validationStatusSchema = external_exports.enum(VALIDATION_STATUSES);
+var rotationStatusSchema = external_exports.enum(ROTATION_STATUSES);
+var rotationStepSchema = external_exports.enum(ROTATION_STEPS);
+var rotationTriggerSchema = external_exports.enum(ROTATION_TRIGGERS);
+var alertSeveritySchema = external_exports.enum(ALERT_SEVERITIES);
+var alertKindSchema = external_exports.enum(ALERT_KINDS);
+var alertStatusSchema = external_exports.enum(ALERT_STATUSES);
+var alertTypeSchema = external_exports.enum(ALERT_TYPES);
+var warningDays = external_exports.array(external_exports.number().int().min(1).max(365)).min(1).max(LIFECYCLE_DEFAULTS.maxWarningThresholds).transform((days2) => [...new Set(days2)].sort((a, b) => b - a));
+var providerConfigSchema = external_exports.record(external_exports.string().regex(/^[a-z][A-Za-z0-9]{0,39}$/), external_exports.union([external_exports.string().max(200), external_exports.number(), external_exports.boolean()])).refine((config2) => Object.keys(config2).length <= 16, "Use at most 16 settings");
+var lifecyclePolicyInputSchema = external_exports.object({
+  category: credentialCategorySchema.default("OTHER"),
+  ownerUserId: external_exports.uuid().nullable().default(null),
+  ownerTeam: line2(100).nullable().default(null),
+  /** When the credential itself ends, as its issuer states it. Null means unknown. */
+  expiresAt: timestamp3.nullable().default(null),
+  rotationIntervalDays: external_exports.number().int().min(1).max(3650).nullable().default(null),
+  /** Null inherits the environment's thresholds, then the built in ones. */
+  warningDays: warningDays.nullable().default(null),
+  /** How long the previous credential stays valid after the new one is stored. */
+  graceHours: external_exports.number().int().min(0).max(720).default(0),
+  requireApproval: external_exports.boolean().default(false),
+  autoRotate: external_exports.boolean().default(false),
+  mode: rotationModeSchema.default("MANUAL"),
+  provider: external_exports.string().trim().min(1).max(40).nullable().default(null),
+  providerConfig: providerConfigSchema.default({}),
+  notifyUserIds: external_exports.array(external_exports.uuid()).max(LIFECYCLE_DEFAULTS.maxNotifyUsers).transform((ids) => [...new Set(ids)]).default([]),
+  escalateAfterHours: external_exports.number().int().min(1).max(720).nullable().default(null),
+  /** Integration mappings a rotation of this credential synchronises afterwards. */
+  syncMappingIds: external_exports.array(external_exports.uuid()).max(LIFECYCLE_DEFAULTS.maxSyncTargets).transform((ids) => [...new Set(ids)]).default([])
+}).strict().superRefine((v, ctx) => {
+  if (v.mode === "MANAGED" && !v.provider) {
+    ctx.addIssue({ code: "custom", path: ["provider"], message: "Choose a rotation provider" });
+  }
+  if (v.mode === "MANUAL" && v.autoRotate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["autoRotate"],
+      message: "Only a managed credential can rotate by itself"
+    });
+  }
+  if (v.autoRotate && v.rotationIntervalDays === null && v.expiresAt === null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["autoRotate"],
+      message: "Set a rotation interval or an expiry date first"
+    });
+  }
+});
+var lifecycleDefaultsInputSchema = external_exports.object({
+  warningDays: warningDays.nullable().default(null),
+  rotationIntervalDays: external_exports.number().int().min(1).max(3650).nullable().default(null),
+  requireApproval: external_exports.boolean().default(false)
+}).strict();
+var lifecycleDefaultsSchema = external_exports.object({
+  warningDays: external_exports.array(external_exports.number().int()).nullable(),
+  rotationIntervalDays: external_exports.number().int().nullable(),
+  requireApproval: external_exports.boolean(),
+  updatedAt: timestamp3.nullable()
+});
+var lifecyclePolicySchema = external_exports.object({
+  id: external_exports.uuid(),
+  category: credentialCategorySchema,
+  owner: userRef4.nullable(),
+  ownerTeam: external_exports.string().nullable(),
+  expiresAt: timestamp3.nullable(),
+  expirySource: external_exports.enum(EXPIRY_SOURCES).nullable(),
+  rotationIntervalDays: external_exports.number().int().nullable(),
+  /** What applies after inheritance, and where each value came from. */
+  effective: external_exports.object({
+    warningDays: external_exports.array(external_exports.number().int()),
+    warningDaysSource: external_exports.enum(["POLICY", "ENVIRONMENT", "DEFAULT"]),
+    rotationIntervalDays: external_exports.number().int().nullable(),
+    rotationIntervalSource: external_exports.enum(["POLICY", "ENVIRONMENT", "NONE"]),
+    requireApproval: external_exports.boolean(),
+    /** POLICY, ENVIRONMENT (its defaults) or REVIEW (the environment asks for reviewers). */
+    approvalSources: external_exports.array(external_exports.enum(["POLICY", "ENVIRONMENT", "REVIEW"]))
+  }),
+  warningDays: external_exports.array(external_exports.number().int()).nullable(),
+  graceHours: external_exports.number().int(),
+  requireApproval: external_exports.boolean(),
+  autoRotate: external_exports.boolean(),
+  paused: external_exports.boolean(),
+  mode: rotationModeSchema,
+  provider: external_exports.string().nullable(),
+  providerConfig: providerConfigSchema,
+  /** The provider's own id for the current credential. An identifier, never a credential. */
+  externalCredentialId: external_exports.string().nullable(),
+  notifyUsers: external_exports.array(userRef4),
+  escalateAfterHours: external_exports.number().int().nullable(),
+  syncMappingIds: external_exports.array(external_exports.uuid()),
+  lastRotatedAt: timestamp3.nullable(),
+  nextRotationAt: timestamp3.nullable(),
+  verification: external_exports.object({
+    status: validationStatusSchema.nullable(),
+    checkedAt: timestamp3.nullable()
+  }),
+  revokedAt: timestamp3.nullable(),
+  createdAt: timestamp3,
+  updatedAt: timestamp3
+});
+var secretRef = external_exports.object({
+  id: external_exports.uuid(),
+  key: external_exports.string(),
+  type: secretTypeSchema,
+  currentVersion: external_exports.number().int().nullable(),
+  createdAt: timestamp3
+});
+var environmentRef2 = external_exports.object({ id: external_exports.uuid(), name: external_exports.string(), isProtected: external_exports.boolean() });
+var projectRef2 = external_exports.object({ id: external_exports.uuid(), name: external_exports.string() });
+var rotationTargetSchema = external_exports.object({
+  mappingId: external_exports.uuid(),
+  connectionId: external_exports.uuid(),
+  connectionName: external_exports.string(),
+  provider: external_exports.string(),
+  target: external_exports.string(),
+  /** Whether the caller could start this synchronisation themselves. */
+  authorized: external_exports.boolean(),
+  /** A synchronisation from a protected source waits for its own reviewer. */
+  needsApproval: external_exports.boolean()
+});
+var rotationTargetResultSchema = external_exports.object({
+  mappingId: external_exports.uuid(),
+  target: external_exports.string(),
+  jobId: external_exports.uuid().nullable(),
+  /**
+   * SYNCED means the provider accepted the write. It does not mean running
+   * applications picked the value up; `adoption` says what is known about that.
+   */
+  status: external_exports.enum(["PENDING", "SYNCED", "FAILED", "AWAITING_APPROVAL", "REFUSED", "TIMED_OUT"]),
+  adoption: external_exports.enum(["NOT_VERIFIABLE", "VERIFIED"]),
+  errorCode: external_exports.string().nullable()
+});
+var requestRotationInputSchema = external_exports.object({
+  reason: line2(500).optional(),
+  /** The replacement, for a manual credential. Encrypted on arrival and never returned. */
+  value: external_exports.string().min(1).max(65536).optional(),
+  /** The replacement's own expiry, for a manual credential. Omit when unknown. */
+  expiresAt: timestamp3.nullable().optional(),
+  /** Defaults to the policy's targets. Each one must be allowed for the caller. */
+  syncMappingIds: external_exports.array(external_exports.uuid()).max(LIFECYCLE_DEFAULTS.maxSyncTargets).transform((ids) => [...new Set(ids)]).optional(),
+  reviewerIds: external_exports.array(external_exports.uuid()).max(10).transform((ids) => [...new Set(ids)]).default([]),
+  /** Required where the provider cannot keep the old and new credential alive together. */
+  acceptDowntime: external_exports.boolean().default(false)
+}).strict();
+var retryRotationInputSchema = external_exports.object({
+  /** Confirms someone checked the provider after an uncertain outcome. */
+  acknowledgeExternalState: external_exports.boolean().default(false),
+  value: external_exports.string().min(1).max(65536).optional()
+}).strict();
+var rotationAttemptSchema = external_exports.object({
+  number: external_exports.number().int(),
+  status: external_exports.enum(["RUNNING", "SUCCEEDED", "FAILED", "ABANDONED"]),
+  /** The step that was running when the attempt ended. */
+  step: rotationStepSchema,
+  errorCode: external_exports.string().nullable(),
+  startedAt: timestamp3,
+  finishedAt: timestamp3.nullable()
+});
+var rotationSchema = external_exports.object({
+  id: external_exports.uuid(),
+  secret: external_exports.object({ id: external_exports.uuid(), key: external_exports.string() }),
+  environment: environmentRef2,
+  project: projectRef2,
+  status: rotationStatusSchema,
+  step: rotationStepSchema,
+  trigger: rotationTriggerSchema,
+  mode: rotationModeSchema,
+  provider: external_exports.string().nullable(),
+  reason: external_exports.string().nullable(),
+  requestedBy: userRef4.nullable(),
+  changeRequestId: external_exports.uuid().nullable(),
+  retryOfId: external_exports.uuid().nullable(),
+  attempt: external_exports.number().int(),
+  maxAttempts: external_exports.number().int(),
+  previousVersion: external_exports.number().int().nullable(),
+  newVersion: external_exports.number().int().nullable(),
+  validation: validationStatusSchema.nullable(),
+  /**
+   * What is known about the provider's side: which steps it confirmed. Read
+   * this after a failure before deciding what to do by hand.
+   */
+  external: external_exports.object({
+    created: external_exports.boolean(),
+    activated: external_exports.boolean(),
+    previousRevoked: external_exports.boolean(),
+    replacementRevoked: external_exports.boolean(),
+    uncertainStep: rotationStepSchema.nullable()
+  }),
+  targets: external_exports.array(rotationTargetResultSchema),
+  errorCode: external_exports.string().nullable(),
+  errorMessage: external_exports.string().nullable(),
+  scheduledAt: timestamp3,
+  /** Set while WAITING: what the rotation waits for. */
+  waitingFor: external_exports.enum(["SYNC", "GRACE_PERIOD"]).nullable(),
+  startedAt: timestamp3.nullable(),
+  finishedAt: timestamp3.nullable(),
+  createdAt: timestamp3,
+  can: external_exports.object({ cancel: external_exports.boolean(), retry: external_exports.boolean() })
+});
+var rotationDetailSchema = rotationSchema.extend({
+  attempts: external_exports.array(rotationAttemptSchema)
+});
+var rotationListSchema = paginatedSchema(rotationSchema);
+var rotationQuerySchema = paginationQuerySchema.extend({
+  status: rotationStatusSchema.optional()
+});
+var rotationPreviewSchema = external_exports.object({
+  mode: rotationModeSchema,
+  provider: external_exports.string().nullable(),
+  requiresApproval: external_exports.boolean(),
+  requiresStepUp: external_exports.boolean(),
+  /** False where the provider replaces the credential in place: expect an outage. */
+  overlapSupported: external_exports.boolean(),
+  currentVersion: external_exports.number().int().nullable(),
+  targets: external_exports.array(rotationTargetSchema)
+});
+var lifecycleEntrySchema = external_exports.object({
+  secret: secretRef,
+  environment: environmentRef2,
+  project: projectRef2,
+  status: lifecycleStatusSchema,
+  health: lifecycleHealthSchema,
+  workflow: lifecycleWorkflowSchema,
+  /** The rotation interval elapsed. A policy fact, not a statement about the credential. */
+  rotationDue: external_exports.boolean(),
+  policy: lifecyclePolicySchema.nullable(),
+  activeRotationId: external_exports.uuid().nullable(),
+  can: external_exports.object({ manage: external_exports.boolean(), rotate: external_exports.boolean() })
+});
+var lifecycleListSchema = paginatedSchema(lifecycleEntrySchema);
+var lifecycleQuerySchema = paginationQuerySchema.extend({
+  projectId: external_exports.uuid().optional(),
+  environmentId: external_exports.uuid().optional(),
+  ownerUserId: external_exports.uuid().optional(),
+  provider: external_exports.string().trim().max(40).optional(),
+  status: lifecycleStatusSchema.optional(),
+  expiresBefore: timestamp3.optional(),
+  expiresAfter: timestamp3.optional(),
+  q: external_exports.string().trim().max(100).optional(),
+  /** Credentials without a policy are left out unless asked for. */
+  managedOnly: external_exports.stringbool().default(true)
+});
+var lifecycleSummarySchema = external_exports.object({
+  managed: external_exports.number().int(),
+  expiringSoon: external_exports.number().int(),
+  expired: external_exports.number().int(),
+  unknownExpiry: external_exports.number().int(),
+  rotationDue: external_exports.number().int(),
+  upcomingRotations: external_exports.number().int(),
+  activeRotations: external_exports.number().int(),
+  failedRotations: external_exports.number().int(),
+  pendingApprovals: external_exports.number().int(),
+  openAlerts: external_exports.number().int(),
+  /** Seven days ahead, for `upcomingRotations`. */
+  horizonDays: external_exports.number().int(),
+  generatedAt: timestamp3
+});
+var rotationProviderSchema = external_exports.object({
+  key: external_exports.string(),
+  name: external_exports.string(),
+  description: external_exports.string(),
+  /** False for an adapter that is described but cannot run here. */
+  available: external_exports.boolean(),
+  unavailableReason: external_exports.string().nullable(),
+  capabilities: external_exports.object({
+    create: external_exports.boolean(),
+    validate: external_exports.boolean(),
+    activate: external_exports.boolean(),
+    revoke: external_exports.boolean(),
+    status: external_exports.boolean(),
+    identify: external_exports.boolean(),
+    overlap: external_exports.boolean(),
+    recover: external_exports.boolean(),
+    reportsExpiry: external_exports.boolean()
+  }),
+  settings: external_exports.array(external_exports.object({
+    key: external_exports.string(),
+    label: external_exports.string(),
+    type: external_exports.enum(["string", "number", "boolean", "choice"]),
+    choices: external_exports.array(external_exports.string()),
+    required: external_exports.boolean()
+  }))
+});
+var rotationProviderListSchema = external_exports.object({ items: external_exports.array(rotationProviderSchema) });
+var verificationResultSchema = external_exports.object({
+  status: validationStatusSchema,
+  checkedAt: timestamp3,
+  expiresAt: timestamp3.nullable()
+});
+var securityAlertSchema = external_exports.object({
+  id: external_exports.uuid(),
+  type: alertTypeSchema,
+  kind: alertKindSchema,
+  severity: alertSeveritySchema,
+  status: alertStatusSchema,
+  title: external_exports.string(),
+  /** Counts, windows and ids. Never a value, a token or request content. */
+  detail: external_exports.object({
+    count: external_exports.number().int().nullable(),
+    threshold: external_exports.number().int().nullable(),
+    windowMinutes: external_exports.number().int().nullable(),
+    secretKey: external_exports.string().nullable(),
+    errorCode: external_exports.string().nullable(),
+    daysLeft: external_exports.number().int().nullable(),
+    /** Set when the activity belongs to a machine identity instead of a person. */
+    serviceIdentityId: external_exports.uuid().nullable()
+  }),
+  project: projectRef2.nullable(),
+  environment: environmentRef2.nullable(),
+  secretId: external_exports.uuid().nullable(),
+  rotationId: external_exports.uuid().nullable(),
+  subject: userRef4.nullable(),
+  assignee: userRef4.nullable(),
+  acknowledgedBy: userRef4.nullable(),
+  acknowledgedAt: timestamp3.nullable(),
+  resolvedAt: timestamp3.nullable(),
+  escalatedAt: timestamp3.nullable(),
+  occurrences: external_exports.number().int(),
+  firstSeenAt: timestamp3,
+  lastSeenAt: timestamp3,
+  link: external_exports.string().nullable(),
+  can: external_exports.object({ manage: external_exports.boolean() })
+});
+var securityAlertListSchema = paginatedSchema(securityAlertSchema);
+var securityAlertQuerySchema = paginationQuerySchema.extend({
+  status: alertStatusSchema.optional(),
+  severity: alertSeveritySchema.optional(),
+  kind: alertKindSchema.optional(),
+  type: alertTypeSchema.optional(),
+  projectId: external_exports.uuid().optional(),
+  environmentId: external_exports.uuid().optional(),
+  assignedToMe: external_exports.stringbool().default(false)
+});
+var updateSecurityAlertInputSchema = external_exports.object({
+  status: external_exports.enum(["ACKNOWLEDGED", "RESOLVED"]).optional(),
+  /** A workspace membership id, or null to unassign. */
+  assigneeMembershipId: external_exports.uuid().nullable().optional()
+}).strict().refine((v) => v.status !== void 0 || v.assigneeMembershipId !== void 0, {
+  message: "Change the status or the assignee"
+});
+var detectionRuleSchema = external_exports.object({
+  key: alertTypeSchema,
+  title: external_exports.string(),
+  description: external_exports.string(),
+  enabled: external_exports.boolean(),
+  threshold: external_exports.number().int(),
+  windowMinutes: external_exports.number().int(),
+  severity: alertSeveritySchema,
+  /** False while the built in defaults apply. */
+  customized: external_exports.boolean()
+});
+var detectionRuleListSchema = external_exports.object({ items: external_exports.array(detectionRuleSchema) });
+var updateDetectionRuleInputSchema = external_exports.object({
+  enabled: external_exports.boolean(),
+  threshold: external_exports.number().int().min(DETECTION_RULE_LIMITS.minThreshold).max(DETECTION_RULE_LIMITS.maxThreshold),
+  windowMinutes: external_exports.number().int().min(DETECTION_RULE_LIMITS.minWindowMinutes).max(DETECTION_RULE_LIMITS.maxWindowMinutes),
+  severity: alertSeveritySchema
+}).strict();
+var securitySummaryQuerySchema = external_exports.object({
+  days: external_exports.coerce.number().int().min(1).max(90).default(7)
+});
+var dayCount = external_exports.object({ day: external_exports.string(), count: external_exports.number().int() });
+var securitySummarySchema = external_exports.object({
+  days: external_exports.number().int(),
+  /** Workspace wide, like the audit log that `audit:read` opens. */
+  denied: external_exports.array(dayCount),
+  reveals: external_exports.array(dayCount),
+  exports: external_exports.array(dayCount),
+  /** Limited to environments the caller can see. */
+  rotationFailures: external_exports.array(dayCount),
+  alerts: external_exports.object({
+    open: external_exports.number().int(),
+    acknowledged: external_exports.number().int(),
+    resolved: external_exports.number().int(),
+    bySeverity: external_exports.record(alertSeveritySchema, external_exports.number().int())
+  }),
+  generatedAt: timestamp3
 });
 
 // ../sdk/dist/errors.js
@@ -44436,6 +44969,125 @@ var EnvVaultClient = class _EnvVaultClient {
       schema: retrievedShareSchema
     });
   }
+  /* ------------------------------------------- credential lifecycle & rotation */
+  /** Credentials with a lifecycle policy across the environments the caller can list. */
+  lifecycle(workspaceId, query = {}) {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle${toQuery(query)}`, {
+      schema: lifecycleListSchema
+    });
+  }
+  lifecycleSummary(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle/summary`, {
+      schema: lifecycleSummarySchema
+    });
+  }
+  /** Rotation providers this server knows, including ones described but unavailable here. */
+  rotationProviders(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle/providers`, {
+      schema: rotationProviderListSchema
+    });
+  }
+  environmentLifecycle(workspaceId, projectId, environmentId, query = {}) {
+    return this.request(`${environmentPath(workspaceId, projectId, environmentId)}/lifecycle${toQuery(query)}`, { schema: lifecycleListSchema });
+  }
+  lifecycleDefaults(workspaceId, projectId, environmentId) {
+    return this.request(`${environmentPath(workspaceId, projectId, environmentId)}/lifecycle/defaults`, { schema: lifecycleDefaultsSchema });
+  }
+  updateLifecycleDefaults(workspaceId, projectId, environmentId, input2) {
+    return this.request(`${environmentPath(workspaceId, projectId, environmentId)}/lifecycle/defaults`, { method: "PUT", body: input2, schema: lifecycleDefaultsSchema });
+  }
+  /** Status, policy and what the caller may do for one credential. Never a value. */
+  secretLifecycle(workspaceId, projectId, environmentId, secretId) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`, { schema: lifecycleEntrySchema });
+  }
+  /** Creates or replaces the policy. Automatic rotation stays off unless `autoRotate` is set. */
+  setLifecyclePolicy(workspaceId, projectId, environmentId, secretId, input2) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`, { method: "PUT", body: input2, schema: lifecycleEntrySchema });
+  }
+  async deleteLifecyclePolicy(workspaceId, projectId, environmentId, secretId) {
+    await this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`, {
+      method: "DELETE",
+      schema: noContentSchema
+    });
+  }
+  pauseRotationSchedule(workspaceId, projectId, environmentId, secretId) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/pause`, { method: "POST", schema: lifecycleEntrySchema });
+  }
+  resumeRotationSchedule(workspaceId, projectId, environmentId, secretId) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/resume`, { method: "POST", schema: lifecycleEntrySchema });
+  }
+  /**
+   * Checks the stored credential with its provider. UNVERIFIABLE means no
+   * check exists for it, not that it is fine.
+   */
+  verifyCredential(workspaceId, projectId, environmentId, secretId) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/verify`, { method: "POST", schema: verificationResultSchema });
+  }
+  /** What a rotation requested now would need: approval, confirmation, targets. */
+  previewRotation(workspaceId, projectId, environmentId, secretId) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations/preview`, { schema: rotationPreviewSchema });
+  }
+  /**
+   * Starts a rotation. For a manual credential `value` is the replacement; it
+   * is encrypted on arrival and no response returns it. The result may be
+   * AWAITING_APPROVAL, in which case nothing happens until a reviewer approves.
+   */
+  requestRotation(workspaceId, projectId, environmentId, secretId, input2 = {}) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations`, { method: "POST", body: input2, schema: rotationSchema });
+  }
+  secretRotations(workspaceId, projectId, environmentId, secretId, query = {}) {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations${toQuery(query)}`, { schema: rotationListSchema });
+  }
+  rotations(workspaceId, projectId, environmentId, query = {}) {
+    return this.request(`${environmentPath(workspaceId, projectId, environmentId)}/rotations${toQuery(query)}`, { schema: rotationListSchema });
+  }
+  rotation(workspaceId, projectId, environmentId, rotationId) {
+    return this.request(rotationPath(workspaceId, projectId, environmentId, rotationId), {
+      schema: rotationDetailSchema
+    });
+  }
+  /** Possible until the replacement is stored. Afterwards the server answers 409. */
+  cancelRotation(workspaceId, projectId, environmentId, rotationId) {
+    return this.request(`${rotationPath(workspaceId, projectId, environmentId, rotationId)}/cancel`, { method: "POST", schema: rotationDetailSchema });
+  }
+  /**
+   * Continues a partial rotation or starts a failed one again. One that needs
+   * attention is retried only with `acknowledgeExternalState`, after someone
+   * checked what the provider holds.
+   */
+  retryRotation(workspaceId, projectId, environmentId, rotationId, input2 = {}) {
+    return this.request(`${rotationPath(workspaceId, projectId, environmentId, rotationId)}/retry`, { method: "POST", body: input2, schema: rotationSchema });
+  }
+  /* ------------------------------------------------------- security monitoring */
+  securityAlerts(workspaceId, query = {}) {
+    return this.request(`${workspacePath(workspaceId)}/security/alerts${toQuery(query)}`, {
+      schema: securityAlertListSchema
+    });
+  }
+  securityAlert(workspaceId, alertId) {
+    return this.request(alertPath(workspaceId, alertId), { schema: securityAlertSchema });
+  }
+  /** Acknowledge, resolve or assign. */
+  updateSecurityAlert(workspaceId, alertId, input2) {
+    return this.request(alertPath(workspaceId, alertId), {
+      method: "PATCH",
+      body: input2,
+      schema: securityAlertSchema
+    });
+  }
+  securitySummary(workspaceId, query = {}) {
+    return this.request(`${workspacePath(workspaceId)}/security/summary${toQuery(query)}`, {
+      schema: securitySummarySchema
+    });
+  }
+  detectionRules(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/security/rules`, {
+      schema: detectionRuleListSchema
+    });
+  }
+  updateDetectionRule(workspaceId, ruleKey, input2) {
+    return this.request(`${workspacePath(workspaceId)}/security/rules/${encodeURIComponent(ruleKey)}`, { method: "PUT", body: input2, schema: detectionRuleListSchema });
+  }
   /* ---------------------------------------------------------- notifications */
   notifications(query = {}) {
     return this.request(`/notifications${toQuery(query)}`, {
@@ -44742,6 +45394,12 @@ function commentPath(workspaceId, projectId, changeRequestId, commentId) {
 function sharePath(workspaceId, projectId, environmentId, shareId) {
   const base = `${environmentPath(workspaceId, projectId, environmentId)}/shares`;
   return shareId ? `${base}/${encodeURIComponent(shareId)}` : base;
+}
+function rotationPath(workspaceId, projectId, environmentId, rotationId) {
+  return `${environmentPath(workspaceId, projectId, environmentId)}/rotations/${encodeURIComponent(rotationId)}`;
+}
+function alertPath(workspaceId, alertId) {
+  return `${workspacePath(workspaceId)}/security/alerts/${encodeURIComponent(alertId)}`;
 }
 function bindingPath(workspaceId, projectId, bindingId) {
   const base = `${projectPath(workspaceId, projectId)}/oidc-trust-bindings`;
@@ -45197,7 +45855,7 @@ function masksFor(value) {
     if (candidate.length >= MIN_MASK_LENGTH) masks.add(candidate);
   };
   add(value);
-  for (const line2 of value.split(/\r?\n|\r/)) add(line2.trim());
+  for (const line3 of value.split(/\r?\n|\r/)) add(line3.trim());
   add(JSON.stringify(value).slice(1, -1));
   return [...masks];
 }
