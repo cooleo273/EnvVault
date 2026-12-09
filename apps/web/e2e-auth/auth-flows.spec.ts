@@ -140,7 +140,7 @@ test.describe('onboarding redirects', () => {
     await page.goto('/onboarding');
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Landing Personal' })).toBeVisible();
-    await expect(page.getByText('Personal', { exact: true })).toBeVisible();
+    await expect(page.getByText('Your personal workspace.')).toBeVisible();
   });
 });
 

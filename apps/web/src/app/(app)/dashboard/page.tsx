@@ -1,59 +1,107 @@
-import { ArrowRight, Building2, Mail, Settings, Users } from 'lucide-react';
+import type { SecurityAlert } from '@envvault/shared';
+import { Building2, CalendarClock, CheckCheck, GitCompareArrows, ShieldAlert } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { ErrorState } from '@/components/feedback/states';
+import { Suspense } from 'react';
+import { ErrorState, LoadingSkeleton } from '@/components/feedback/states';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
+import {
+  DriftPanel,
+  ExpiringCredentialsPanel,
+  OpenAlertsPanel,
+  type PanelData,
+  WaitingApprovalsPanel,
+} from '@/features/overview/panels';
 import { ReceivedInvitations } from '@/features/workspaces/received-invitations';
-import { withApi } from '@/lib/api/server-api';
+import { isApiError, withApi } from '@/lib/api/server-api';
 import { resolveLanding } from '@/lib/workspaces/landing';
 import { getMe, getWorkspace } from '@/lib/workspaces/server';
 import { PlatformStatus } from './platform-status';
 
 export const metadata: Metadata = { title: 'Overview' };
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+const PANEL_ROWS = 5;
+
+async function load<T>(
+  run: () => Promise<{ items: readonly T[]; total: number }>,
+): Promise<PanelData<T>> {
+  try {
+    return { kind: 'ready', ...(await run()) };
+  } catch (error) {
+    return isApiError(error, 'FORBIDDEN')
+      ? { kind: 'denied', reason: 'Your role does not include this list.' }
+      : { kind: 'error' };
+  }
+}
+
+/** Expired first: they are already a problem, the rest are about to be one. */
+async function ExpiringCredentials({ workspaceId }: { workspaceId: string }) {
+  const data = await load(async () => {
+    const [expired, soon] = await Promise.all(
+      (['EXPIRED', 'EXPIRING_SOON'] as const).map((status) =>
+        withApi((api) => api.lifecycle(workspaceId, { status, pageSize: PANEL_ROWS })),
+      ),
+    );
+    return {
+      items: [...(expired?.items ?? []), ...(soon?.items ?? [])].slice(0, PANEL_ROWS),
+      total: (expired?.total ?? 0) + (soon?.total ?? 0),
+    };
+  });
   return (
-    <div className="flex flex-col gap-1 px-4 py-3">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium">{value}</dd>
+    <ExpiringCredentialsPanel
+      workspaceId={workspaceId}
+      data={data}
+      now={new Date()}
+      icon={CalendarClock}
+    />
+  );
+}
+
+async function WaitingApprovals({ workspaceId }: { workspaceId: string }) {
+  const data = await load(async () => {
+    const inbox = await withApi((api) =>
+      api.approvalInbox(workspaceId, { view: 'pending_review', pageSize: PANEL_ROWS }),
+    );
+    return { items: inbox.items, total: inbox.pendingReview };
+  });
+  return <WaitingApprovalsPanel workspaceId={workspaceId} data={data} icon={CheckCheck} />;
+}
+
+async function Drift({ workspaceId }: { workspaceId: string }) {
+  const data = await load(async () => {
+    const drift = await withApi((api) => api.workspaceDrift(workspaceId));
+    return { items: drift.items.slice(0, PANEL_ROWS), total: drift.items.length };
+  });
+  return <DriftPanel workspaceId={workspaceId} data={data} icon={GitCompareArrows} />;
+}
+
+async function OpenAlerts({ workspaceId, allowed }: { workspaceId: string; allowed: boolean }) {
+  const data: PanelData<SecurityAlert> = allowed
+    ? await load(async () => {
+        const alerts = await withApi((api) =>
+          api.securityAlerts(workspaceId, { status: 'OPEN', pageSize: PANEL_ROWS }),
+        );
+        return { items: alerts.items, total: alerts.total };
+      })
+    : { kind: 'denied', reason: 'Alerts are shown to people who can read the audit log.' };
+  return <OpenAlertsPanel workspaceId={workspaceId} data={data} icon={ShieldAlert} />;
+}
+
+function PanelSkeleton({ label }: { label: string }) {
+  return (
+    <div className="rounded-lg border bg-surface p-4">
+      <LoadingSkeleton variant="text" rows={4} label={label} />
     </div>
   );
 }
 
-function QuickLink({
-  href,
-  icon: Icon,
-  title,
-  description,
-}: {
-  href: string;
-  icon: typeof Users;
-  title: string;
-  description: string;
-}) {
-  return (
-    <li>
-      <Link
-        href={href}
-        className="focus-ring flex items-center gap-3 px-4 py-3 text-sm hover:bg-accent/60"
-      >
-        <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-medium">{title}</span>
-          <span className="truncate text-sm text-muted-foreground">{description}</span>
-        </span>
-        <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
-      </Link>
-    </li>
-  );
-}
-
 /**
- * Landing page after sign-in: the active workspace (restored from the last
- * selection if the user still has access), or onboarding when there is none.
+ * Landing page after sign-in: what needs attention in the active workspace
+ * (restored from the last selection if the user still has access), or
+ * onboarding when there is none. Each panel loads and fails on its own.
  */
 export default async function DashboardPage({
   searchParams,
@@ -120,7 +168,7 @@ export default async function DashboardPage({
           role="status"
           className="rounded-md border border-success-border bg-success-subtle px-3 py-2 text-sm text-success"
         >
-          Your workspace is ready. Invite teammates or explore the settings below.
+          Your workspace is ready. Create a project to add the first environment.
         </p>
       ) : null}
       {params.left ? (
@@ -128,13 +176,6 @@ export default async function DashboardPage({
           You left the workspace. Showing another workspace you belong to.
         </p>
       ) : null}
-
-      <dl className="grid divide-y rounded-lg border bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        <Stat label="Your role" value={workspace.role.name} />
-        <Stat label="Members" value={workspace.memberCount} />
-        <Stat label="Projects" value={workspace.projectCount} />
-        <Stat label="Type" value={workspace.type === 'PERSONAL' ? 'Personal' : 'Team'} />
-      </dl>
 
       {invitations.length > 0 ? (
         <section aria-labelledby="invitations-for-you" className="flex flex-col gap-3">
@@ -145,35 +186,20 @@ export default async function DashboardPage({
         </section>
       ) : null}
 
-      <section aria-labelledby="quick-actions" className="flex flex-col gap-3">
-        <h2 id="quick-actions" className="text-sm font-semibold">
-          Workspace
-        </h2>
-        <ul className="divide-y rounded-lg border bg-surface">
-          <QuickLink
-            href={`${base}/members`}
-            icon={Users}
-            title="Members"
-            description="People in this workspace and their roles."
-          />
-          {can('member:invite') ? (
-            <QuickLink
-              href={`${base}/invitations`}
-              icon={Mail}
-              title="Invitations"
-              description="Invite people and manage pending invitations."
-            />
-          ) : null}
-          {can('workspace:update') ? (
-            <QuickLink
-              href={`${base}/settings`}
-              icon={Settings}
-              title="Settings"
-              description="Name, description, archiving and ownership."
-            />
-          ) : null}
-        </ul>
-      </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Suspense fallback={<PanelSkeleton label="Loading expiring credentials" />}>
+          <ExpiringCredentials workspaceId={workspace.id} />
+        </Suspense>
+        <Suspense fallback={<PanelSkeleton label="Loading approvals" />}>
+          <WaitingApprovals workspaceId={workspace.id} />
+        </Suspense>
+        <Suspense fallback={<PanelSkeleton label="Loading drift" />}>
+          <Drift workspaceId={workspace.id} />
+        </Suspense>
+        <Suspense fallback={<PanelSkeleton label="Loading alerts" />}>
+          <OpenAlerts workspaceId={workspace.id} allowed={can('audit:read')} />
+        </Suspense>
+      </div>
 
       <PlatformStatus />
     </>

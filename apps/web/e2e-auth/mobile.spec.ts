@@ -48,6 +48,28 @@ test('no page scrolls sideways on a phone or disagrees with its server render', 
   const context = await browser.newContext({ viewport: DESKTOP });
   const page = await context.newPage();
   const world = await seedWorld(browser, page, 'mobile');
+
+  await test.step('the overview shows what needs attention, with nothing invented', async () => {
+    await page.goto('/dashboard');
+    // The seed's failed rotation and its protection change each raised an alert.
+    await expect(page.getByTestId('overview-open-alerts-count')).toHaveText(/^[1-9]\d*$/);
+    await page
+      .getByRole('region', { name: 'Open alerts' })
+      .getByRole('listitem')
+      .first()
+      .getByRole('link')
+      .click();
+    await expect(page).toHaveURL(/\/security\/monitoring\?alert=[0-9a-f-]{36}$/);
+    await page.goto('/dashboard');
+    // No integration was ever checked and no expiry was recorded: both say so, neither guesses.
+    await expect(page.getByTestId('overview-drift-count')).toHaveText('0');
+    await expect(page.getByTestId('overview-expiring-credentials-count')).toHaveText('0');
+    await expect(page.getByRole('region', { name: 'Approvals waiting for you' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'System status' })).toContainText(
+      'API operational',
+    );
+  });
+
   await page.setViewportSize(PHONE);
 
   // React reports a server and client render that differ as a console error.
