@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createSecret,
@@ -121,6 +122,38 @@ describe('change requests, approvals and audit', () => {
       'check',
       'change_request_items_envelope_complete_chk',
     );
+  });
+
+  it('lets the wrapped key of a proposed value be replaced, and nothing else of it', async () => {
+    const request = await openChangeRequest();
+    const secret = await createSecret(db, t, 'PAYMENT_KEY', t.productionId);
+    const item = await db.changeRequestItem.create({
+      data: {
+        workspaceId: t.workspaceId,
+        changeRequestId: request.id,
+        operation: 'UPDATE',
+        secretId: secret.id,
+        secretKey: secret.key,
+        ...fakeEnvelope(),
+        algorithm: 'AES_256_GCM',
+        envelopeVersion: 1,
+        encryptionKeyId: t.encryptionKeyId,
+        kmsKeyVersion: '1',
+      },
+    });
+    const update = (data: object) => db.changeRequestItem.update({ where: { id: item.id }, data });
+    // What a rewrap writes.
+    await expect(
+      update({ encryptedDataKey: new Uint8Array(randomBytes(61)), kmsKeyVersion: '2' }),
+    ).resolves.toBeDefined();
+    // The proposed value itself, which approvals are bound to.
+    for (const column of ['ciphertext', 'iv', 'authTag'] as const) {
+      await expectTriggerRejection(
+        update({ [column]: new Uint8Array(randomBytes(column === 'iv' ? 12 : 16)) }),
+        /immutable/,
+      );
+    }
+    await expectTriggerRejection(update({ secretKey: 'OTHER' }), /immutable/);
   });
 
   describe('audit events', () => {

@@ -1164,3 +1164,77 @@ describe(`migration ${WORKSPACE_KEYS}`, { timeout: 180_000 }, () => {
     expect(await keys(client)).toHaveLength(2);
   });
 });
+
+const REWRAPPABLE = '20261209100000_rewrappable_proposals';
+const REWRAPPABLE_ROLLBACK = join(PACKAGE_DIR, 'prisma', 'rollbacks', `${REWRAPPABLE}.down.sql`);
+
+describe(`migration ${REWRAPPABLE}`, { timeout: 180_000 }, () => {
+  const phase6 = ALL.slice(0, ALL.indexOf(ROTATION_KIND));
+  const before = ALL.slice(0, ALL.indexOf(REWRAPPABLE));
+  const through = [...before, REWRAPPABLE];
+  const ITEM = '0190e000-0000-7000-8000-0000000000c1';
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  /** The Phase 7 schema with an open request that proposes an encrypted value. */
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(phase6);
+    db = createPrismaClient({ connectionString: url });
+    await loadPhase6Data(db);
+    await db.$executeRawUnsafe(
+      `INSERT INTO change_request_items (id, workspace_id, change_request_id, operation, secret_id, secret_key, ciphertext, iv, auth_tag, encrypted_data_key, algorithm, envelope_version, encryption_key_id, kms_key_version)
+       VALUES ('${ITEM}', '${SIX.workspace}', '${SIX.request}', 'UPDATE', '${SIX.secret}', 'API_KEY', decode('${'44'.repeat(32)}', 'hex'), decode('${'00'.repeat(12)}', 'hex'), decode('${'11'.repeat(16)}', 'hex'), decode('${'22'.repeat(61)}', 'hex'), 'AES_256_GCM', 1, '${SIX.key}', '1')`,
+    );
+    deploy(before);
+    return db;
+  }
+
+  const item = async (client: PrismaClient) =>
+    (
+      await client.$queryRawUnsafe<Record<string, unknown>[]>(
+        `SELECT * FROM change_request_items WHERE id = '${ITEM}'`,
+      )
+    )[0];
+  const rewrap = (client: PrismaClient) =>
+    client.$executeRawUnsafe(
+      `UPDATE change_request_items SET encrypted_data_key = decode('${'55'.repeat(61)}', 'hex'), kms_key_version = '2' WHERE id = '${ITEM}'`,
+    );
+  const tamper = (client: PrismaClient) =>
+    client.$executeRawUnsafe(
+      `UPDATE change_request_items SET ciphertext = decode('${'66'.repeat(32)}', 'hex') WHERE id = '${ITEM}'`,
+    );
+
+  it('changes no row, and only unlocks the wrapped key of a proposed value', async () => {
+    const client = await fresh();
+    const stored = await item(client);
+    await expect(rewrap(client)).rejects.toThrow(/immutable/);
+    deploy(through);
+    expect(await item(client)).toEqual(stored);
+    await expect(rewrap(client)).resolves.toBe(1);
+    await expect(tamper(client)).rejects.toThrow(/immutable/);
+    expect((await item(client))?.ciphertext).toEqual(stored?.ciphertext);
+  });
+
+  it('has a rollback script that locks the wrapped key again and allows reapplying', async () => {
+    const client = await fresh();
+    deploy(through);
+    execSync(
+      `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(REWRAPPABLE_ROLLBACK)}`,
+      { stdio: 'pipe' },
+    );
+    await expect(rewrap(client)).rejects.toThrow(/immutable/);
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name = '${REWRAPPABLE}'`,
+    );
+    deploy(through);
+    await expect(rewrap(client)).resolves.toBe(1);
+  });
+});

@@ -248,6 +248,26 @@ therefore a reverse rewrap:
 
 After step 5 there is no rollback, only restore from backup with the old keyring.
 
+As built:
+
+- `keys:migrate` moves all four kinds of envelope: secret versions, integration
+  credentials, proposed values in change requests and replacements staged by rotations.
+  One update per envelope changes the wrapped key, the key row and the key version
+  together, conditional on the wrapped key that was read.
+- The database refused any change to the wrapped key of a proposed value. Migration
+  `20261209100000_rewrappable_proposals` replaces that one trigger. The proposed value
+  itself (ciphertext, nonce, tag) stays immutable, and the digest reviewers approve covers
+  those three and not the wrapped key, so a rewrap leaves every approval bound.
+- `keys:status` reports which provider wraps how many envelopes of each kind and exits
+  with 3 while both do. `keys:verify` authenticates every envelope of every kind through
+  the provider it names.
+- Both directions need `ENCRYPTION_PROVIDER=openbao` and
+  `ENCRYPTION_LEGACY_KEYRING_FILE`. Without the keyring named, which is the state after
+  cut over, the command refuses and changes nothing. It also refuses, before touching
+  anything, when the root provider does not pass its check.
+- The refusal of `--to local` for a workspace on a customer key arrives with Part B, when
+  such workspaces can exist.
+
 Moving a workspace between roots (platform to BYOK, BYOK to platform, one customer key to
 another) uses the same pattern one level up:
 
@@ -426,6 +446,7 @@ Stated so the size is not a surprise:
 | `workspace_key_configs` new   | One row per workspace: kind (`PLATFORM`, `VAULT_TRANSIT`; `AWS_KMS` reserved), settings that are not secret (address, mount, key name, namespace, an optional CA certificate in PEM form), a reference to the encrypted credential, status, last check time, last error category.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `change_requests`             | New kind `WORKSPACE_KEY_CHANGE`. `project_id` and `environment_id` nullable, with a check constraint that allows null only for that kind and requires both otherwise. New nullable column `execute_after`. A plain foreign key on `workspace_id` if none exists.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Constraints                   | A wrapped key is 1 to 4096 bytes. A `kek` row must have a wrapping. A trigger allows only the wrapping columns and status to change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `change_request_items`        | One trigger replaced so the wrapped key of a proposed value can be rewrapped. No column and no row changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Check constraints keep a wrapping complete or absent and test each column for NULL by name,
 because a CHECK passes on NULL. Two migrations: enum values first, tables and columns second. Neither is applied to Neon

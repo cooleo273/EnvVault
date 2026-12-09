@@ -39,6 +39,7 @@ import { TemplateRepository } from './template.repository.js';
 import { RoleRepository } from './role.repository.js';
 import { SnapshotRepository, ValidationRuleRepository } from './intelligence.repository.js';
 import { SecretBulkRepository } from './secret-bulk.repository.js';
+import { KeyMigrationRepository } from './key-migration.repository.js';
 import {
   EncryptionKeyRepository,
   SecretRepository,
@@ -310,6 +311,7 @@ export function createRepositories(db: DbClient) {
     idempotency: new IdempotencyRepository(db),
     encryptionKeys: new EncryptionKeyRepository(db),
     workspaceKeys: new WorkspaceKeyRepository(db),
+    keyMigration: new KeyMigrationRepository(db),
     keyMaintenance: new KeyMaintenanceRepository(db),
     maintenanceJobs: new MaintenanceJobRepository(db),
     retention: new RetentionRepository(db),
@@ -323,3 +325,10 @@ export function createRepositories(db: DbClient) {
 }
 
 export type Repositories = ReturnType<typeof createRepositories>;
+export {
+  ENVELOPE_KINDS,
+  KeyMigrationRepository,
+  type EnvelopeCount,
+  type EnvelopeKind,
+  type MigratableEnvelope,
+} from './key-migration.repository.js';

@@ -10,6 +10,12 @@ import {
   recoveryKeyGenerate,
 } from './keyring-ops.js';
 import {
+  keysMigrate,
+  keysMigrationStatus,
+  printMigration,
+  verifyAllEnvelopes,
+} from './key-migration.js';
+import {
   keysRetire,
   keysRotate,
   keysStatus,
@@ -29,6 +35,14 @@ Keys (need DATABASE_URL and ENCRYPTION_KEYRING_FILE):
                                        Authenticate stored envelopes without reading values
   keys:retire --version n --backup <file> --recovery-key-file <file> --confirm <key id>
                                        Destroy an unreferenced "decrypt-only" version
+
+Workspace keys (need ENCRYPTION_PROVIDER=openbao; keys:migrate also needs
+ENCRYPTION_LEGACY_KEYRING_FILE, so it works only before cut over):
+  keys:migrate [--to local] [--dry-run] [--batch-size n] [--max-failures n]
+                                       Move data keys onto workspace keys, or with
+                                       --to local back onto the old keyring (resumable)
+  keys:status                          Which provider wraps how many envelopes
+  keys:verify [--limit n]              Authenticate every envelope of every kind
 
 Keyring backup and recovery (files only unless noted):
   keys:init --out <file> [--usage self-managed|development]
@@ -105,7 +119,23 @@ export async function runOps(
   try {
     switch (command) {
       case 'keys:status':
-        return await keysStatus(context);
+        return context.env.ENCRYPTION_PROVIDER === 'openbao'
+          ? await keysMigrationStatus(context)
+          : await keysStatus(context);
+      case 'keys:migrate': {
+        if (v.to !== undefined && v.to !== 'local') {
+          throw new OpsError('--to accepts only "local"', 2);
+        }
+        const dryRun = v['dry-run'] === true;
+        const report = await keysMigrate(context, {
+          to: v.to === 'local' ? 'local' : 'kek',
+          dryRun,
+          batchSize: positiveInt(v['batch-size'], '--batch-size') ?? 100,
+          maxFailures: positiveInt(v['max-failures'], '--max-failures'),
+          signal: controller.signal,
+        });
+        return printMigration(context, report, dryRun);
+      }
       case 'keys:rotate':
         return await keysRotate(context, v.confirm);
       case 'keys:rewrap': {
@@ -119,6 +149,17 @@ export async function runOps(
         return printRewrap(context, report, dryRun);
       }
       case 'keys:verify': {
+        if (context.env.ENCRYPTION_PROVIDER === 'openbao') {
+          const all = await verifyAllEnvelopes(context, {
+            limit: positiveInt(v.limit, '--limit'),
+            batchSize: 200,
+          });
+          io.out(`Checked ${String(all.checked)} envelopes: ${String(all.failed.length)} failed.`);
+          for (const failure of all.failed.slice(0, 50)) {
+            io.err(`  failed ${failure.kind} ${failure.id}: ${failure.code}`);
+          }
+          return all.failed.length > 0 ? 1 : 0;
+        }
         const report = await verifyEnvelopes(context, {
           keyVersion: positiveInt(v['key-version'], '--key-version'),
           limit: positiveInt(v.limit, '--limit'),

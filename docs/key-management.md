@@ -134,6 +134,22 @@ and any retirement without a backup that opens with the recovery key and holds t
 material for that version. That backup is what restores database backups taken before the
 rewrap. Old versions are never deleted silently.
 
+### Workspace keys (OpenBao, development and CI)
+
+With `ENCRYPTION_PROVIDER=openbao` the same tool works on the workspace key layer
+described in [design/key-management.md](design/key-management.md):
+
+| Command                    | What it does                                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `keys:status`              | Which provider wraps how many envelopes of each kind; exit code 3 while both the keyring and workspace keys do |
+| `keys:migrate [--dry-run]` | Moves data keys from the old keyring onto workspace keys                                                       |
+| `keys:migrate --to local`  | Moves them back, which is the rollback until cut over                                                          |
+| `keys:verify [--limit n]`  | Authenticates every envelope of every kind                                                                     |
+
+`keys:migrate` needs `ENCRYPTION_LEGACY_KEYRING_FILE` and so works only before cut over. It
+never writes a ciphertext, a nonce or a tag, and a run that stops is continued by running it
+again.
+
 ## 5. Moving to a managed KMS
 
 Implement `KeyManagementProvider` for the KMS:

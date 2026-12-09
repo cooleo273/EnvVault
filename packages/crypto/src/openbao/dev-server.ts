@@ -79,7 +79,8 @@ export async function startDevOpenBao(binary: string): Promise<DevOpenBao> {
     rmSync(home, { recursive: true, force: true });
   };
 
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  // Up to 30 seconds: a busy test machine starts it slowly.
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (child.exitCode !== null) break;
     try {
       const health = await fetch(`${address}/v1/sys/health`);
