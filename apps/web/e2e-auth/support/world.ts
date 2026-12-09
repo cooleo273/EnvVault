@@ -264,6 +264,7 @@ export function pagesOf(world: World): [string, string][] {
     ['28-security-lifecycle-unmanaged', `${workspace}/security/lifecycle?unmanaged=1`],
     ['29-security-monitoring', `${workspace}/security/monitoring`],
     ['30-workspace-settings', `${workspace}/settings`],
+    ['31-security-encryption', `${workspace}/security/encryption`],
     ['40-project-overview', project],
     ['41-project-environments', `${project}/environments`],
     ['42-project-new-environment', `${project}/environments/new`],

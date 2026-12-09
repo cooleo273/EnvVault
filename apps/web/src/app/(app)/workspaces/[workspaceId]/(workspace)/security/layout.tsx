@@ -1,7 +1,7 @@
 import { SecurityNav } from '@/features/lifecycle/security-nav';
 import { getWorkspace } from '@/lib/workspaces/server';
 
-/** Frame of the Security section. Monitoring is listed only for readers of the audit log. */
+/** Frame of the Security section. Each tab is listed only for people who may open it. */
 export default async function SecurityLayout({
   children,
   params,
@@ -19,6 +19,9 @@ export default async function SecurityLayout({
           { href: `${base}/lifecycle`, label: 'Secret Lifecycle' },
           ...(workspace.permissions.includes('audit:read')
             ? [{ href: `${base}/monitoring`, label: 'Security Monitoring' }]
+            : []),
+          ...(workspace.permissions.includes('workspace_key:read')
+            ? [{ href: `${base}/encryption`, label: 'Encryption' }]
             : []),
         ]}
       />

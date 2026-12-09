@@ -585,6 +585,16 @@ never from user text.
   with the same probe readiness uses (kept for 15 seconds).
 - **What `GET /encryption` returns of the settings:** address, mount, key name, namespace,
   AppRole mount, sign in method, and whether a CA certificate is set.
+- **The Encryption tab** (Workspace, Security, shown with `workspace_key:read`): provider and
+  health, readable settings, key version, migration progress, the open request with approve,
+  reject and cancel, rotation, and a three step setup for a customer key: the command and
+  policy to copy, the connection with a check that saves nothing, and the reason. A banner
+  shows while the status is `UNREACHABLE` or `DENIED` and says that there is no fallback.
+  The credential is held in the open dialog only and no later screen shows it. On a
+  deployment without workspace keys the tab says so and offers no change.
+- **`GET /drift`** was added for the overview: stored drift results of the mappings the caller
+  can see, as names and counts. It is unrelated to keys and listed here only because this
+  section lists the routes added in this milestone.
 
 ## 12. Configuration
 

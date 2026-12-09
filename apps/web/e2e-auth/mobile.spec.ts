@@ -70,6 +70,20 @@ test('no page scrolls sideways on a phone or disagrees with its server render', 
     );
   });
 
+  await test.step('the encryption tab says which key protects the workspace', async () => {
+    await page.goto(`${world.workspace}/security/lifecycle`);
+    await page
+      .getByRole('navigation', { name: 'Security sections' })
+      .getByRole('link', { name: 'Encryption' })
+      .click();
+    await expect(page).toHaveURL(/\/security\/encryption$/);
+    await expect(page.getByTestId('key-provider-name')).toHaveText('EnvVault platform key');
+    await expect(page.getByTestId('key-status')).toHaveText('Active');
+    // This stack runs on a local keyring, where there is no workspace key to change.
+    await expect(page.getByTestId('key-mode-note')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Rotate key' })).toHaveCount(0);
+  });
+
   await page.setViewportSize(PHONE);
 
   // React reports a server and client render that differ as a console error.
