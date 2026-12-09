@@ -136,7 +136,8 @@ pnpm infra:up
 pnpm infra:ps        # wait until both services report "healthy"
 
 # 4. Apply database migrations, align built-in roles, load the development seed
-pnpm db:migrate:deploy
+#    (both refuse a database host that is not this machine unless --database-host names it)
+pnpm db:migrate
 pnpm db:sync-catalog
 pnpm db:seed
 
@@ -248,31 +249,31 @@ See [docs/developer-guide.md](docs/developer-guide.md) and `examples/`.
 
 Run from the repository root:
 
-| Command                                                    | Description                                                                   |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `pnpm dev`                                                 | Start web (`:3000`) and API (`:4000`) in watch mode                           |
-| `pnpm dev:web` / `dev:api`                                 | Start a single app                                                            |
-| `pnpm build`                                               | Build all packages and apps                                                   |
-| `pnpm lint`                                                | ESLint across the monorepo                                                    |
-| `pnpm typecheck`                                           | TypeScript checks (strict mode) across the monorepo                           |
-| `pnpm test`                                                | Unit tests and API tests without a database                                   |
-| `pnpm test:e2e`                                            | Playwright browser tests for the web app (run `pnpm build` first)             |
-| `pnpm test:e2e:auth`                                       | Full stack auth tests: Next.js, API and Postgres (needs `E2E_DATABASE_URL`)   |
-| `pnpm format` / `format:check`                             | Prettier write / check                                                        |
-| `pnpm test:integration`                                    | Database and API integration tests (needs `TEST_DATABASE_URL`)                |
-| `pnpm db:generate`                                         | Regenerate the Prisma client                                                  |
-| `pnpm db:migrate:deploy` / `db:migrate:status`             | Apply / inspect migrations                                                    |
-| `pnpm db:migrate:dev`                                      | Create and apply a new migration (development)                                |
-| `pnpm db:sync-catalog`                                     | Align permissions and built in roles of every workspace (idempotent)          |
-| `pnpm db:check-drift`                                      | Fail if the database differs from the Prisma schema                           |
-| `pnpm db:seed`                                             | Load safe development data (refuses `NODE_ENV=production`)                    |
-| `pnpm infra:up` / `infra:down` / `infra:logs` / `infra:ps` | Manage local Docker services                                                  |
-| `pnpm crypto:init:dev`                                     | Create the development encryption keyring (once; refuses to overwrite)        |
-| `pnpm crypto:rotate:dev` / `crypto:status:dev`             | Add a new active key version / list key versions (never prints keys)          |
-| `pnpm ops <command>`                                       | Operator tool: keys, rewrap, keyring backups, audit seals (`pnpm ops --help`) |
-| `pnpm scan:secrets`                                        | Scan tracked files for key material and credentials                           |
-| `pnpm audit:deps`                                          | Fail on high or critical advisories in production dependencies                |
-| `pnpm --filter @envvault/api bench` / `drill`              | Performance measurements / disaster recovery drill (disposable databases)     |
+| Command                                                    | Description                                                                                                                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                 | Start web (`:3000`) and API (`:4000`) in watch mode                                                                                      |
+| `pnpm dev:web` / `dev:api`                                 | Start a single app                                                                                                                       |
+| `pnpm build`                                               | Build all packages and apps                                                                                                              |
+| `pnpm lint`                                                | ESLint across the monorepo                                                                                                               |
+| `pnpm typecheck`                                           | TypeScript checks (strict mode) across the monorepo                                                                                      |
+| `pnpm test`                                                | Unit tests and API tests without a database                                                                                              |
+| `pnpm test:e2e`                                            | Playwright browser tests for the web app (run `pnpm build` first)                                                                        |
+| `pnpm test:e2e:auth`                                       | Full stack auth tests: Next.js, API and Postgres (needs `E2E_DATABASE_URL`)                                                              |
+| `pnpm format` / `format:check`                             | Prettier write / check                                                                                                                   |
+| `pnpm test:integration`                                    | Database and API integration tests (needs `TEST_DATABASE_URL`)                                                                           |
+| `pnpm db:generate`                                         | Regenerate the Prisma client                                                                                                             |
+| `pnpm db:migrate` / `db:migrate:status`                    | Apply / inspect migrations. `db:migrate` checks the database host first; never run raw `prisma migrate deploy` against a remote database |
+| `pnpm db:migrate:dev`                                      | Create and apply a new migration (development)                                                                                           |
+| `pnpm db:sync-catalog`                                     | Align permissions and built in roles of every workspace (idempotent)                                                                     |
+| `pnpm db:check-drift`                                      | Fail if the database differs from the Prisma schema                                                                                      |
+| `pnpm db:seed`                                             | Load safe development data (refuses `NODE_ENV=production`)                                                                               |
+| `pnpm infra:up` / `infra:down` / `infra:logs` / `infra:ps` | Manage local Docker services                                                                                                             |
+| `pnpm crypto:init:dev`                                     | Create the development encryption keyring (once; refuses to overwrite)                                                                   |
+| `pnpm crypto:rotate:dev` / `crypto:status:dev`             | Add a new active key version / list key versions (never prints keys)                                                                     |
+| `pnpm ops <command>`                                       | Operator tool: keys, rewrap, keyring backups, audit seals (`pnpm ops --help`)                                                            |
+| `pnpm scan:secrets`                                        | Scan tracked files for key material and credentials                                                                                      |
+| `pnpm audit:deps`                                          | Fail on high or critical advisories in production dependencies                                                                           |
+| `pnpm --filter @envvault/api bench` / `drill`              | Performance measurements / disaster recovery drill (disposable databases)                                                                |
 
 ### Database
 

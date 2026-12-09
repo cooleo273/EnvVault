@@ -28,6 +28,7 @@
     "infra:logs": "docker compose -f infrastructure/docker/docker-compose.yml --env-file .env logs -f",
     "infra:ps": "docker compose -f infrastructure/docker/docker-compose.yml --env-file .env ps",
     "db:migrate:dev": "pnpm --filter @envvault/database db:migrate:dev",
+    "db:migrate": "pnpm --filter @envvault/database db:migrate",
     "db:migrate:deploy": "pnpm --filter @envvault/database db:migrate:deploy",
     "db:migrate:status": "pnpm --filter @envvault/database db:migrate:status",
     "db:check-drift": "pnpm --filter @envvault/database db:check-drift",

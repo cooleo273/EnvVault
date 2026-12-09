@@ -217,7 +217,7 @@ Placeholders are in [`.env.example`](../.env.example). Never commit real values.
 3. Configure the email provider. Neon's shared sender is for development only.
 4. Under trusted domains, add the web app's production origin (`APP_BASE_URL`). In
    production, also disallow `localhost`.
-5. Apply EnvVault migrations with `pnpm db:migrate:deploy`, setting `DIRECT_URL` to the
+5. Apply EnvVault migrations with `pnpm db:migrate --database-host <host>`, setting `DIRECT_URL` to the
    **same branch's** direct connection string. These migrations never touch `neon_auth`.
 
 ## 8. Tests

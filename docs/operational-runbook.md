@@ -123,7 +123,9 @@ Not yet applied to Neon Develop; each needs explicit approval first:
 | `20261024090000_security_hardening`       | 3E    | Audit seals, retention, maintenance jobs, idempotency, indexes |
 
 Neither adds permissions, so no catalog sync is needed. Apply in order with
-`pnpm db:migrate:deploy` (`DIRECT_URL` pointing at the branch), then `pnpm db:check-drift`.
+`pnpm db:migrate --database-host <host of the branch>` (`DIRECT_URL` pointing at the branch;
+the flag must match that host exactly, and raw `prisma migrate deploy` must not be used),
+then `pnpm db:check-drift`.
 
 ### Migration review
 

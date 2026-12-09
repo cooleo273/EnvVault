@@ -633,7 +633,13 @@ All synthetic. No AWS account, and no live customer Vault in automated tests.
 4. Values are still plaintext in API memory while a request runs.
 5. The audit integrity key (`INTEGRITY_KEY_FILE`) stays a file. Moving it is separate work.
 6. Secret sharing links and CLI credentials keep their own mechanisms.
-7. Not verified, because they are not used or not built yet: the Transit rewrap and data key
+7. **Delay mode does not protect against a taken over sole owner account.** Its alerts and
+   reminders are delivered inside the application only. Someone who controls the only
+   account that holds `workspace_key:manage` receives them and nobody else does, so the 24
+   hours buy nothing in that case. They protect against a mistake, and against an attacker
+   only where a second person can still see the workspace. Follow up, not built: an out of
+   band channel (email or a webhook) for CRITICAL alerts on the workspace key.
+8. Not verified, because they are not used or not built yet: the Transit rewrap and data key
    endpoints, every AWS KMS detail in section 4, and the terms of any free tier.
 
 ## 16. Verified facts and sources
