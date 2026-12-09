@@ -191,13 +191,15 @@ workspace or version fails at the provider.
 | ------------- | ---------------------------------------------- |
 | `domain`      | `envvault/workspace-kek-wrap` (new AAD domain) |
 | `workspaceId` | lowercase UUID                                 |
-| `keyId`       | `encryption_keys.id`                           |
-| `keyVersion`  | KEK version                                    |
+| `kekId`       | `encryption_keys.id`                           |
+| `kekVersion`  | KEK version                                    |
 | `purpose`     | `workspace-kek`                                |
 
 - **AWS KMS (when built):** these five pairs are the `EncryptionContext`. They are ids, not secrets,
   which matters because CloudTrail records the context in clear text. The customer can audit
   every unwrap by workspace.
+- The names are `kekId` and `kekVersion`, not `keyId` and `keyVersion`: a root provider adds
+  its own key id and version to what it authenticates, and a duplicate name is refused.
 - **OpenBao:** `context` is the canonical `encodeAad` bytes of the same fields, base64
   encoded. With a derived key, a different context derives a different key and the
   decryption fails.

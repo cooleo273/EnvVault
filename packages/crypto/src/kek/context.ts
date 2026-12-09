@@ -29,8 +29,9 @@ export function workspaceKekContext(reference: WorkspaceKekReference): DataKeyCo
     purpose: 'workspace-kek',
     fields: [
       ['workspaceId', reference.workspaceId],
-      ['keyId', reference.keyId],
-      ['keyVersion', String(reference.keyVersion)],
+      // Not `keyId` and `keyVersion`: a root provider adds its own fields under those names.
+      ['kekId', reference.keyId],
+      ['kekVersion', String(reference.keyVersion)],
     ],
   };
 }

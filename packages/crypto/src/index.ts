@@ -101,3 +101,12 @@ export {
   type TransitCiphertext,
   type TransitClientOptions,
 } from './openbao/transit-client.js';
+export { MigratingKeyProvider } from './kek/migrating-provider.js';
+export {
+  KEK_CACHE_TTL_DEFAULT_MS,
+  KEK_PROVIDER_ID,
+  WorkspaceKeyProvider,
+  type StoredWorkspaceKek,
+  type WorkspaceKekStore,
+  type WorkspaceKeyProviderOptions,
+} from './kek/workspace-key-provider.js';
