@@ -70,6 +70,7 @@ export class CollaborationWorkerService implements OnApplicationBootstrap, OnApp
     await this.requests.workspaceRequests.remindDelayed(now, BATCH);
     await this.requests.workspaceRequests.releaseDelayed(now, BATCH);
     await this.requests.workspaceRequests.executeApproved(now, BATCH);
+    await this.requests.workspaceRequests.maintain(now);
     await this.temporaryAccess.sweep(now);
     await this.shares.sweep(now);
   }

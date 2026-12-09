@@ -156,6 +156,26 @@ export const envSchema = z
      * envelopes that still name it. Nothing is written with it.
      */
     ENCRYPTION_LEGACY_KEYRING_FILE: z.string().min(1).optional(),
+    /**
+     * Lets a workspace put its key under its own Vault or OpenBao Transit key.
+     * Off by default; needs ENCRYPTION_PROVIDER=openbao, because the
+     * credential for the customer's provider is sealed under the platform root.
+     */
+    BYOK_VAULT_ENABLED: booleanString.default(false),
+    /**
+     * Hostnames of customer key providers that may resolve to a private or
+     * loopback address (a Vault on an internal network). Exact names, comma
+     * separated. Every other name must resolve to public addresses only.
+     */
+    BYOK_VAULT_ALLOWED_HOSTS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((host) => host.trim().toLowerCase())
+          .filter((host) => host !== ''),
+      ),
 
     /*
      * HMAC keys for audit seals and idempotency fingerprints, created with
@@ -336,6 +356,13 @@ export const envSchema = z
       'OPENBAO_ROLE_ID',
       'OPENBAO_SECRET_ID_FILE',
     ] as const;
+    if (env.BYOK_VAULT_ENABLED && env.ENCRYPTION_PROVIDER !== 'openbao') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BYOK_VAULT_ENABLED'],
+        message: 'needs ENCRYPTION_PROVIDER=openbao',
+      });
+    }
     if (env.ENCRYPTION_PROVIDER !== 'openbao') {
       for (const name of [...openbaoSettings, 'ENCRYPTION_LEGACY_KEYRING_FILE'] as const) {
         if (env[name] !== undefined) {

@@ -631,6 +631,35 @@ describe('credential lifecycle routes', () => {
     expect(sent(4).body).toBeUndefined();
   });
 
+  it('addresses the workspace encryption routes and gets a category back from a check', async () => {
+    const credential = 'synthetic-vault-secret-id-90f3';
+    const { client, sent } = recording({ ok: false, reason: 'ACCESS_DENIED', message: 'Refused.' });
+    const result = await client.checkKeyProvider(ID, {
+      provider: 'VAULT_TRANSIT',
+      settings: {
+        address: 'https://vault.customer.example.test',
+        keyName: 'k',
+        secretId: credential,
+      },
+    });
+    expect(result).toEqual({ ok: false, reason: 'ACCESS_DENIED', message: 'Refused.' });
+    expect(sent(0).url).toMatch(new RegExp(`/workspaces/${ID}/encryption/check$`));
+    expect(sent(0).body).toContain(credential);
+
+    const rotated = recording({ activeKeyVersion: 2, rewrapped: 3, remaining: 0 });
+    expect(await rotated.client.rotateWorkspaceKey(ID)).toEqual({
+      activeKeyVersion: 2,
+      rewrapped: 3,
+      remaining: 0,
+    });
+    expect(rotated.sent(0)).toMatchObject({ method: 'POST' });
+    expect(rotated.sent(0).url).toMatch(/\/encryption\/rotate$/);
+
+    const providers = recording({ items: [] });
+    await providers.client.workspaceKeyProviders(ID);
+    expect(providers.sent(0).url).toMatch(/\/encryption\/providers$/);
+  });
+
   it('lists workspace key change requests with paging', async () => {
     const { client, sent } = recording(page);
     await client.workspaceChangeRequests(ID, { page: 2, pageSize: 10 });

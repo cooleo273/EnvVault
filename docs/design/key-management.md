@@ -544,6 +544,42 @@ A customer supplied Vault address is a server side request to a place a user cho
 When the AWS provider is built, its endpoints are derived from a validated region name,
 never from user text.
 
+### Part B as built
+
+- **Enabled by** `BYOK_VAULT_ENABLED=true`, which needs `ENCRYPTION_PROVIDER=openbao`. Off by
+  default; with it off every proposal for a customer key is refused.
+- **Outbound.** Every request to a customer's instance goes through one client: https only,
+  the name resolved once, every address required to be public unless the operator listed
+  the exact hostname in `BYOK_VAULT_ALLOWED_HOSTS`, the connection made to the checked
+  address, no redirect, bounded answers. Sign in goes through the same client.
+- **Trust.** A workspace's CA certificate is stored with its settings and is the only trust
+  anchor of its connection. It is checked to be a CA certificate when it is given. A CA
+  given for one workspace does not open another server.
+- **Credential.** AppRole ids or a token. Sealed by `ProviderCredentialCipher` directly under
+  the platform root with its own purpose, never under the workspace key, since that key is
+  wrapped by the customer's provider. Stored in `workspace_key_credentials`, immutable, and
+  deleted when its request is rejected, cancelled, expires or fails, or when the workspace
+  leaves that provider.
+- **Provider id.** What a customer's Transit key wraps is stored as `vault_transit`; the
+  platform's as `openbao`. A wrapping of one is never presented to the other.
+- **Check before save.** A proposal is tried with a wrap and an unwrap. A provider that
+  cannot be used is refused with `KEY_PROVIDER_CHECK_FAILED` and a category; nothing is
+  stored.
+- **The move**, as in section 6: every version of the workspace key is wrapped under the new
+  provider and verified outside any transaction; one transaction then stores the new
+  wrappings beside the old ones, the configuration, and the request as applied. After that
+  a new key version is created under the new provider, data keys are rewrapped onto it in
+  batches by the collaboration worker, and after 7 days with nothing left on an old version
+  the old wrappings are removed.
+- **Back to the platform key** is the same change with provider `PLATFORM`, offered only to
+  a workspace that is on a customer key.
+- **Operator rollback.** `keys:migrate --to local` refuses while any workspace is on a
+  customer key.
+- **Routes.** `GET /encryption`, `GET /encryption/providers`, `POST /encryption/check`,
+  `POST /encryption/rotate`. `GET /aws/setup` is not built; AWS is not part of this delivery.
+- **Known gap.** `workspace_key_configs.status` is written when a change is applied; later
+  failures show up as alerts and errors but do not yet update that column.
+
 ## 12. Configuration
 
 ```

@@ -26,6 +26,11 @@ import {
   createWorkspaceKeyChangeInputSchema,
   workspaceChangeRequestListSchema,
   workspaceChangeRequestSchema,
+  checkKeyProviderInputSchema,
+  keyProviderCheckSchema,
+  rotateWorkspaceKeyResultSchema,
+  workspaceEncryptionSchema,
+  workspaceKeyProviderOptionsSchema,
 } from '@envvault/shared';
 import {
   applyChangeRequestInputSchema,
@@ -2168,6 +2173,46 @@ export const ROUTES: readonly RouteDoc[] = [
     permission: 'environment:read',
     query: reviewerOptionsQuerySchema,
     response: reviewerOptionsSchema,
+    status: 200,
+  },
+  {
+    method: 'get',
+    path: `${W}/encryption`,
+    summary:
+      'Which key provider protects the workspace, its health and what is left to rewrap. Never a key or a credential',
+    tag: 'Workspace encryption',
+    permission: 'workspace:read; workspace_key:read or workspace_key:manage',
+    response: workspaceEncryptionSchema,
+    status: 200,
+  },
+  {
+    method: 'get',
+    path: `${W}/encryption/providers`,
+    summary: 'The key providers this installation offers, and which one the workspace is on',
+    tag: 'Workspace encryption',
+    permission: 'workspace:read; workspace_key:read or workspace_key:manage',
+    response: workspaceKeyProviderOptionsSchema,
+    status: 200,
+  },
+  {
+    method: 'post',
+    path: `${W}/encryption/check`,
+    summary:
+      'Try a key provider with proposed settings, saving nothing. Answers with a category, never with what the provider said',
+    tag: 'Workspace encryption',
+    permission: 'workspace:read; workspace_key:manage; a recent password confirmation',
+    body: checkKeyProviderInputSchema,
+    response: keyProviderCheckSchema,
+    status: 200,
+  },
+  {
+    method: 'post',
+    path: `${W}/encryption/rotate`,
+    summary:
+      'Create a new version of the workspace key under its current provider and rewrap a first batch of data keys',
+    tag: 'Workspace encryption',
+    permission: 'workspace:read; workspace_key:manage; a recent password confirmation',
+    response: rotateWorkspaceKeyResultSchema,
     status: 200,
   },
   {

@@ -1,4 +1,8 @@
-import { KeyAccessDeniedError, KeyProviderUnavailableError } from '../errors.js';
+import {
+  KeyAccessDeniedError,
+  KeyConfigurationError,
+  KeyProviderUnavailableError,
+} from '../errors.js';
 
 export interface AppRoleOptions {
   /** Origin of the OpenBao server, already validated by the caller. */
@@ -94,7 +98,9 @@ export class AppRoleTokenSource {
         signal: AbortSignal.timeout(this.#options.timeoutMs ?? 5_000),
       });
       body = response.ok ? await response.json() : null;
-    } catch {
+    } catch (error) {
+      // A destination that may not be reached at all is a settings fault, not an outage.
+      if (error instanceof KeyConfigurationError) throw error;
       throw new KeyProviderUnavailableError();
     }
     if (response.status === 400 || response.status === 403 || response.status === 404) {

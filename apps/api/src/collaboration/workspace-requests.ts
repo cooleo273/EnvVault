@@ -65,6 +65,10 @@ export interface WorkspaceKeyChangeHandler {
   ): Promise<void>;
   /** Removes what `propose` stored for a request that will never be carried out. */
   discard(record: { id: string; workspaceId: string }): Promise<void>;
+  /** Called once `commit` is durable, for what must follow outside its transaction. */
+  applied?(record: WorkspaceChangeRequestRecord): Promise<void>;
+  /** Unfinished work of earlier changes, a bounded amount per call. */
+  maintain?(now: Date): Promise<void>;
 }
 
 const fail = (status: HttpStatus, code: string, message: string) =>
@@ -607,6 +611,13 @@ export class WorkspaceRequests {
     return released;
   }
 
+  /** Lets the handler continue work that earlier changes left to finish. */
+  async maintain(now: Date): Promise<void> {
+    await this.handler.maintain?.(now).catch(() => {
+      this.logger.warn('Key change maintenance did not finish this time');
+    });
+  }
+
   /** People told once more, an hour before a delayed change runs. */
   async remindDelayed(now: Date, limit: number): Promise<void> {
     const soon = new Date(now.getTime() + HOUR_MS);
@@ -663,6 +674,10 @@ export class WorkspaceRequests {
           });
         });
         applied += 1;
+        // The change is durable; what follows it must not undo that by failing.
+        await this.handler.applied?.(record).catch(() => {
+          this.logger.warn('Follow up work of a workspace key change will be retried');
+        });
       } catch (error) {
         failure = error instanceof ApiException ? error.code : 'KEY_CHANGE_FAILED';
         this.logger.warn(`A workspace key change failed (${failure})`);

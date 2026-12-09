@@ -304,3 +304,15 @@ Requests about the workspace itself have no project and no environment. Their ty
 
 A credential in `input.settings` goes inward only. When `executeAfter` is set, nobody else
 could decide the request and it runs at that time unless it is cancelled.
+
+## Workspace encryption
+
+| Method                                 | What it does                                                                           |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `workspaceEncryption(workspaceId)`     | Provider, health, key versions and what is left to rewrap. Never a key or a credential |
+| `workspaceKeyProviders(workspaceId)`   | The providers this installation offers, and the current one                            |
+| `checkKeyProvider(workspaceId, input)` | Tries proposed settings and saves nothing. Answers with a category                     |
+| `rotateWorkspaceKey(workspaceId)`      | A new version of the workspace key under its current provider                          |
+
+Changing the provider is not a method here: it is `proposeWorkspaceKeyChange`, a change
+request that someone else approves.

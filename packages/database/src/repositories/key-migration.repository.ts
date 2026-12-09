@@ -79,8 +79,16 @@ export class KeyMigrationRepository {
     kmsProvider: string,
     limit: number,
     afterId?: string,
+    /** Only envelopes of this workspace, and optionally only those not on this key row. */
+    within?: { workspaceId: string; notEncryptionKeyId?: string },
   ): Promise<MigratableEnvelope[]> {
-    const cursor = afterId ? { id: { gt: afterId } } : {};
+    const cursor = {
+      ...(afterId ? { id: { gt: afterId } } : {}),
+      ...(within ? { workspaceId: within.workspaceId } : {}),
+      ...(within?.notEncryptionKeyId
+        ? { encryptionKeyId: { not: within.notEncryptionKeyId } }
+        : {}),
+    };
     const paging = { orderBy: { id: 'asc' as const }, take: limit };
     switch (kind) {
       case 'secret_version': {
@@ -330,5 +338,24 @@ export class KeyMigrationRepository {
         break;
     }
     return count === 1;
+  }
+
+  /** Envelopes of one workspace that an older version of its key still wraps. */
+  async countNotOnKey(workspaceId: string, kmsProvider: string, keyRowId: string): Promise<number> {
+    const rows = await this.db.$queryRaw<{ n: bigint }[]>`
+      SELECT (
+        (SELECT count(*) FROM "secret_versions" v JOIN "encryption_keys" k ON k."id" = v."encryption_key_id"
+          WHERE v."workspace_id" = ${workspaceId}::uuid AND k."kms_provider" = ${kmsProvider} AND k."id" <> ${keyRowId}::uuid)
+        + (SELECT count(*) FROM "integration_connections" c JOIN "encryption_keys" k ON k."id" = c."encryption_key_id"
+          WHERE c."workspace_id" = ${workspaceId}::uuid AND c."credential_ciphertext" IS NOT NULL
+            AND k."kms_provider" = ${kmsProvider} AND k."id" <> ${keyRowId}::uuid)
+        + (SELECT count(*) FROM "change_request_items" i JOIN "encryption_keys" k ON k."id" = i."encryption_key_id"
+          WHERE i."workspace_id" = ${workspaceId}::uuid AND i."ciphertext" IS NOT NULL
+            AND k."kms_provider" = ${kmsProvider} AND k."id" <> ${keyRowId}::uuid)
+        + (SELECT count(*) FROM "credential_rotations" r JOIN "encryption_keys" k ON k."id" = r."encryption_key_id"
+          WHERE r."workspace_id" = ${workspaceId}::uuid AND r."ciphertext" IS NOT NULL
+            AND k."kms_provider" = ${kmsProvider} AND k."id" <> ${keyRowId}::uuid)
+      ) AS n`;
+    return Number(rows[0]?.n ?? 0);
   }
 }

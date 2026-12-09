@@ -119,7 +119,10 @@ export class TransitClient {
       );
       text = await response.text();
     } catch (error) {
-      if (error instanceof KeyAccessDeniedError) throw error;
+      // Refused access and a destination that may not be reached keep their own category.
+      if (error instanceof KeyAccessDeniedError || error instanceof KeyConfigurationError) {
+        throw error;
+      }
       throw new KeyProviderUnavailableError();
     }
     if (response.status === 403 || response.status === 404) throw new KeyAccessDeniedError();

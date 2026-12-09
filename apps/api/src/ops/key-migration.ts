@@ -181,6 +181,15 @@ export async function keysMigrate(
     failed: [],
     interrupted: false,
   };
+  if (options.to === LOCAL_PROVIDER_ID) {
+    // A key wrapped by a customer's provider cannot be handed to the local keyring behind their back.
+    const customers = await repos.workspaceKeyConfigs.onCustomerKeys();
+    if (customers.length > 0) {
+      throw new OpsError(
+        `${String(customers.length)} workspaces are on a customer managed key. Return each to the platform key through an approved key change before moving back to the local keyring. Nothing was changed.`,
+      );
+    }
+  }
   const total = Object.values(pending).reduce((sum, n) => sum + n, 0);
   // Both providers are checked even for a dry run, so it says whether a real run could start.
   const keys = await migrationKeys(ops);

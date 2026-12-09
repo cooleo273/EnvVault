@@ -237,6 +237,11 @@ import {
   type ApprovalInbox,
   type ApprovalInboxQuery,
   type ChangeRequest,
+  type CheckKeyProviderInput,
+  type KeyProviderCheck,
+  type RotateWorkspaceKeyResult,
+  type WorkspaceEncryption,
+  type WorkspaceKeyProviderOptions,
   type CreateWorkspaceKeyChangeInput,
   type WorkspaceChangeRequest,
   type WorkspaceChangeRequestList,
@@ -313,6 +318,10 @@ import {
   changeRequestCommentSchema,
   changeRequestListSchema,
   changeRequestSchema,
+  keyProviderCheckSchema,
+  rotateWorkspaceKeyResultSchema,
+  workspaceEncryptionSchema,
+  workspaceKeyProviderOptionsSchema,
   workspaceChangeRequestListSchema,
   workspaceChangeRequestSchema,
   createdSecretShareSchema,
@@ -2373,6 +2382,41 @@ export class EnvVaultClient {
       method: 'POST',
       body,
       schema: changeRequestSchema,
+    });
+  }
+
+  /* ------------------------------------------------------ workspace encryption */
+
+  /** Which key provider protects the workspace and how it is doing. Never a key or a credential. */
+  workspaceEncryption(workspaceId: string): Promise<WorkspaceEncryption> {
+    return this.request(`${workspacePath(workspaceId)}/encryption`, {
+      schema: workspaceEncryptionSchema,
+    });
+  }
+
+  workspaceKeyProviders(workspaceId: string): Promise<WorkspaceKeyProviderOptions> {
+    return this.request(`${workspacePath(workspaceId)}/encryption/providers`, {
+      schema: workspaceKeyProviderOptionsSchema,
+    });
+  }
+
+  /**
+   * Tries a key provider with proposed settings and saves nothing. The
+   * credential in the settings goes inward only; the answer is a category.
+   */
+  checkKeyProvider(workspaceId: string, input: CheckKeyProviderInput): Promise<KeyProviderCheck> {
+    return this.request(`${workspacePath(workspaceId)}/encryption/check`, {
+      method: 'POST',
+      body: input,
+      schema: keyProviderCheckSchema,
+    });
+  }
+
+  /** A new version of the workspace key under its current provider. */
+  rotateWorkspaceKey(workspaceId: string): Promise<RotateWorkspaceKeyResult> {
+    return this.request(`${workspacePath(workspaceId)}/encryption/rotate`, {
+      method: 'POST',
+      schema: rotateWorkspaceKeyResultSchema,
     });
   }
 

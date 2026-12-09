@@ -31,6 +31,11 @@ export type EncryptionRuntime =
         readonly cache: WorkspaceKeyProvider;
         /** Gives the key store the application's database client. */
         attach(db: PrismaClient): void;
+        /**
+         * Says which provider holds the root of each workspace's key. Until
+         * this is called every workspace is on the platform's.
+         */
+        useRoots(resolve: (workspaceId: string) => Promise<KeyManagementProvider>): void;
         /** Why the root provider did not pass its check at start, when it did not. */
         readonly startupProblem: 'KEY_PROVIDER_UNAVAILABLE' | 'KEY_ACCESS_DENIED' | null;
       };
@@ -71,9 +76,10 @@ async function loadOpenBao(env: Env): Promise<EncryptionRuntime> {
     ...(env.OPENBAO_NAMESPACE ? { namespace: env.OPENBAO_NAMESPACE } : {}),
   });
   const store = new DatabaseWorkspaceKeyStore();
+  let rootOf = (_workspaceId: string): Promise<KeyManagementProvider> => Promise.resolve(root);
   const cache = new WorkspaceKeyProvider({
     store,
-    root: () => Promise.resolve(root),
+    root: (workspaceId) => rootOf(workspaceId),
     cacheTtlMs: env.ENCRYPTION_KEK_CACHE_TTL_SECONDS * 1_000,
   });
   const legacy =
@@ -100,6 +106,9 @@ async function loadOpenBao(env: Env): Promise<EncryptionRuntime> {
       cache,
       attach: (db) => {
         store.attach(db);
+      },
+      useRoots: (resolve) => {
+        rootOf = resolve;
       },
       startupProblem,
     },
