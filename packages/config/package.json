@@ -9,6 +9,7 @@
     "./eslint/base": "./eslint/base.js",
     "./eslint/node": "./eslint/node.js",
     "./eslint/next": "./eslint/next.js",
+    "./eslint/rules/no-hardcoded-colors": "./eslint/rules/no-hardcoded-colors.js",
     "./tsconfig/base.json": "./typescript/base.json",
     "./tsconfig/node-library.json": "./typescript/node-library.json",
     "./tsconfig/nestjs.json": "./typescript/nestjs.json",
@@ -16,6 +17,7 @@
   },
   "scripts": {
     "lint": "eslint .",
+    "test": "node --test \"eslint/rules/*.test.js\"",
     "clean": "node -e \"\""
   },
   "dependencies": {

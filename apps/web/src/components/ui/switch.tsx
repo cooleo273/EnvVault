@@ -51,8 +51,8 @@ export function SwitchField({
         <span
           aria-hidden="true"
           className={cn(
-            'size-3.5 rounded-full bg-white shadow-xs transition-transform',
-            checked ? 'translate-x-4' : 'translate-x-0.5',
+            'size-3.5 rounded-full shadow-xs transition-transform',
+            checked ? 'translate-x-4 bg-brand-foreground' : 'translate-x-0.5 bg-muted-foreground',
           )}
         />
       </button>

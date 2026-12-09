@@ -39,7 +39,7 @@ export function FavoriteToggle({
         });
       }}
     >
-      <Star aria-hidden="true" className={cn(favorite && 'fill-amber-400 text-amber-500')} />
+      <Star aria-hidden="true" className={cn(favorite && 'fill-favorite text-favorite')} />
       <span className="hidden sm:inline">{favorite ? 'Favorited' : 'Favorite'}</span>
     </Button>
   );

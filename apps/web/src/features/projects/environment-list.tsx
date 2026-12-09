@@ -53,7 +53,7 @@ export function EnvironmentCreateDialog({
             >
               {choice.entry.name}
               {choice.entry.isProtected ? (
-                <ShieldCheck aria-label="protected" className="size-3.5 text-muted-foreground" />
+                <ShieldCheck aria-label="protected" className="size-3.5 text-protected" />
               ) : null}
               {!choice.template.builtIn ? (
                 <span className="ml-auto text-2xs text-muted-foreground">

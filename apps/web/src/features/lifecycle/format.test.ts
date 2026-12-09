@@ -38,7 +38,7 @@ const EXTERNAL: Rotation['external'] = {
 describe('lifecycle status labels', () => {
   it('words a missing expiry as unknown, not as healthy', () => {
     expect(LIFECYCLE_STATUS.UNKNOWN.label).toBe('Unknown expiry');
-    expect(LIFECYCLE_STATUS.UNKNOWN.tone).toBe('neutral');
+    expect(LIFECYCLE_STATUS.UNKNOWN.tone).toBe('lifecycle-inactive');
     expect(LIFECYCLE_STATUS.EXPIRING_SOON.label).toBe('Expiring soon');
   });
 });

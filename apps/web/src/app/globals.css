@@ -28,7 +28,8 @@
   /* Lines */
   --border: oklch(0.918 0.004 260);
   --border-strong: oklch(0.86 0.006 260);
-  --input: var(--border-strong);
+  /* The edge of a field or button: 3 to 1 against every surface it sits on (WCAG 1.4.11). */
+  --input: oklch(0.63 0.008 260);
 
   /* Actions */
   --primary: oklch(0.21 0.006 260);
@@ -59,6 +60,95 @@
   --status-neutral: var(--muted-foreground);
   --status-neutral-subtle: var(--muted);
   --status-neutral-border: var(--border);
+
+  /*
+   * Named states. Each one points at a status role, so what a severity, a lifecycle
+   * status or a drift result looks like is decided here and nowhere else.
+   */
+  --protected: var(--status-warning);
+  --protected-subtle: var(--status-warning-subtle);
+  --protected-border: var(--status-warning-border);
+  --severity-info: var(--status-neutral);
+  --severity-info-subtle: var(--status-neutral-subtle);
+  --severity-info-border: var(--status-neutral-border);
+  --severity-low: var(--status-info);
+  --severity-low-subtle: var(--status-info-subtle);
+  --severity-low-border: var(--status-info-border);
+  --severity-medium: var(--status-warning);
+  --severity-medium-subtle: var(--status-warning-subtle);
+  --severity-medium-border: var(--status-warning-border);
+  --severity-high: var(--status-danger);
+  --severity-high-subtle: var(--status-danger-subtle);
+  --severity-high-border: var(--status-danger-border);
+  /* Critical is a solid fill so it never reads as high. */
+  --severity-critical: var(--destructive-foreground);
+  --severity-critical-subtle: var(--destructive);
+  --severity-critical-border: var(--destructive);
+  --lifecycle-active: var(--status-success);
+  --lifecycle-active-subtle: var(--status-success-subtle);
+  --lifecycle-active-border: var(--status-success-border);
+  --lifecycle-expiring: var(--status-warning);
+  --lifecycle-expiring-subtle: var(--status-warning-subtle);
+  --lifecycle-expiring-border: var(--status-warning-border);
+  --lifecycle-expired: var(--status-danger);
+  --lifecycle-expired-subtle: var(--status-danger-subtle);
+  --lifecycle-expired-border: var(--status-danger-border);
+  --lifecycle-rotating: var(--status-info);
+  --lifecycle-rotating-subtle: var(--status-info-subtle);
+  --lifecycle-rotating-border: var(--status-info-border);
+  --lifecycle-failed: var(--status-danger);
+  --lifecycle-failed-subtle: var(--status-danger-subtle);
+  --lifecycle-failed-border: var(--status-danger-border);
+  --lifecycle-inactive: var(--status-neutral);
+  --lifecycle-inactive-subtle: var(--status-neutral-subtle);
+  --lifecycle-inactive-border: var(--status-neutral-border);
+  --drift-added: var(--status-success);
+  --drift-added-subtle: var(--status-success-subtle);
+  --drift-added-border: var(--status-success-border);
+  --drift-removed: var(--status-danger);
+  --drift-removed-subtle: var(--status-danger-subtle);
+  --drift-removed-border: var(--status-danger-border);
+  --drift-modified: var(--status-warning);
+  --drift-modified-subtle: var(--status-warning-subtle);
+  --drift-modified-border: var(--status-warning-border);
+  --drift-unchanged: var(--status-neutral);
+  --drift-unchanged-subtle: var(--status-neutral-subtle);
+  --drift-unchanged-border: var(--status-neutral-border);
+
+  /*
+   * Swatches a person picks for a project or environment. The fill is the same in
+   * both themes; the text shade sits on a tint of the fill, so it changes with the theme.
+   */
+  --swatch-slate: oklch(0.554 0.046 257.417);
+  --swatch-slate-text: oklch(0.372 0.044 257.287);
+  --swatch-red: oklch(0.637 0.237 25.331);
+  --swatch-red-text: oklch(0.505 0.213 27.518);
+  --swatch-orange: oklch(0.705 0.213 47.604);
+  --swatch-orange-text: oklch(0.47 0.157 37.304);
+  --swatch-amber: oklch(0.769 0.188 70.08);
+  --swatch-amber-text: oklch(0.473 0.137 46.201);
+  --swatch-green: oklch(0.723 0.219 149.579);
+  --swatch-green-text: oklch(0.448 0.119 151.328);
+  --swatch-emerald: oklch(0.696 0.17 162.48);
+  --swatch-emerald-text: oklch(0.508 0.118 165.612);
+  --swatch-teal: oklch(0.704 0.14 182.503);
+  --swatch-teal-text: oklch(0.511 0.096 186.391);
+  --swatch-cyan: oklch(0.715 0.143 215.221);
+  --swatch-cyan-text: oklch(0.45 0.085 224.283);
+  --swatch-sky: oklch(0.685 0.169 237.323);
+  --swatch-sky-text: oklch(0.5 0.134 242.749);
+  --swatch-blue: oklch(0.623 0.214 259.815);
+  --swatch-blue-text: oklch(0.488 0.243 264.376);
+  --swatch-indigo: oklch(0.585 0.233 277.117);
+  --swatch-indigo-text: oklch(0.457 0.24 277.023);
+  --swatch-violet: oklch(0.606 0.25 292.717);
+  --swatch-violet-text: oklch(0.491 0.27 292.581);
+  --swatch-purple: oklch(0.627 0.265 303.9);
+  --swatch-purple-text: oklch(0.496 0.265 301.924);
+  --swatch-pink: oklch(0.656 0.241 354.308);
+  --swatch-pink-text: oklch(0.525 0.223 3.958);
+
+  --favorite: oklch(0.666 0.179 58.318);
 
   /* Elevation */
   --shadow-color: 220 15% 20%;
@@ -99,6 +189,7 @@
 
   --border: oklch(0.27 0.006 260);
   --border-strong: oklch(0.34 0.008 260);
+  --input: oklch(0.53 0.008 260);
 
   --primary: oklch(0.95 0.003 260);
   --primary-foreground: oklch(0.18 0.005 260);
@@ -107,7 +198,7 @@
   --brand: oklch(0.74 0.11 178);
   --brand-foreground: oklch(0.18 0.02 180);
   --ring: oklch(0.7 0.1 178);
-  --destructive: oklch(0.6 0.19 25);
+  --destructive: oklch(0.57 0.19 25);
   --destructive-foreground: oklch(0.985 0.005 25);
 
   --status-success: oklch(0.78 0.13 152);
@@ -122,6 +213,23 @@
   --status-info: oklch(0.79 0.1 252);
   --status-info-subtle: oklch(0.255 0.045 255);
   --status-info-border: oklch(0.38 0.07 255);
+
+  --swatch-slate-text: oklch(0.869 0.022 252.894);
+  --swatch-red-text: oklch(0.808 0.114 19.571);
+  --swatch-orange-text: oklch(0.837 0.128 66.29);
+  --swatch-amber-text: oklch(0.879 0.169 91.605);
+  --swatch-green-text: oklch(0.871 0.15 154.449);
+  --swatch-emerald-text: oklch(0.845 0.143 164.978);
+  --swatch-teal-text: oklch(0.855 0.138 181.071);
+  --swatch-cyan-text: oklch(0.865 0.127 207.078);
+  --swatch-sky-text: oklch(0.828 0.111 230.318);
+  --swatch-blue-text: oklch(0.809 0.105 251.813);
+  --swatch-indigo-text: oklch(0.785 0.115 274.713);
+  --swatch-violet-text: oklch(0.811 0.111 293.571);
+  --swatch-purple-text: oklch(0.827 0.119 306.383);
+  --swatch-pink-text: oklch(0.823 0.12 346.018);
+
+  --favorite: oklch(0.828 0.189 84.429);
 
   --shadow-color: 220 40% 2%;
   --elevation-xs: 0 1px 2px 0 hsl(var(--shadow-color) / 0.3);
@@ -180,6 +288,83 @@
   --color-neutral: var(--status-neutral);
   --color-neutral-subtle: var(--status-neutral-subtle);
   --color-neutral-border: var(--status-neutral-border);
+  --color-swatch-slate: var(--swatch-slate);
+  --color-swatch-slate-text: var(--swatch-slate-text);
+  --color-swatch-red: var(--swatch-red);
+  --color-swatch-red-text: var(--swatch-red-text);
+  --color-swatch-orange: var(--swatch-orange);
+  --color-swatch-orange-text: var(--swatch-orange-text);
+  --color-swatch-amber: var(--swatch-amber);
+  --color-swatch-amber-text: var(--swatch-amber-text);
+  --color-swatch-green: var(--swatch-green);
+  --color-swatch-green-text: var(--swatch-green-text);
+  --color-swatch-emerald: var(--swatch-emerald);
+  --color-swatch-emerald-text: var(--swatch-emerald-text);
+  --color-swatch-teal: var(--swatch-teal);
+  --color-swatch-teal-text: var(--swatch-teal-text);
+  --color-swatch-cyan: var(--swatch-cyan);
+  --color-swatch-cyan-text: var(--swatch-cyan-text);
+  --color-swatch-sky: var(--swatch-sky);
+  --color-swatch-sky-text: var(--swatch-sky-text);
+  --color-swatch-blue: var(--swatch-blue);
+  --color-swatch-blue-text: var(--swatch-blue-text);
+  --color-swatch-indigo: var(--swatch-indigo);
+  --color-swatch-indigo-text: var(--swatch-indigo-text);
+  --color-swatch-violet: var(--swatch-violet);
+  --color-swatch-violet-text: var(--swatch-violet-text);
+  --color-swatch-purple: var(--swatch-purple);
+  --color-swatch-purple-text: var(--swatch-purple-text);
+  --color-swatch-pink: var(--swatch-pink);
+  --color-swatch-pink-text: var(--swatch-pink-text);
+  --color-protected: var(--protected);
+  --color-protected-subtle: var(--protected-subtle);
+  --color-protected-border: var(--protected-border);
+  --color-severity-info: var(--severity-info);
+  --color-severity-info-subtle: var(--severity-info-subtle);
+  --color-severity-info-border: var(--severity-info-border);
+  --color-severity-low: var(--severity-low);
+  --color-severity-low-subtle: var(--severity-low-subtle);
+  --color-severity-low-border: var(--severity-low-border);
+  --color-severity-medium: var(--severity-medium);
+  --color-severity-medium-subtle: var(--severity-medium-subtle);
+  --color-severity-medium-border: var(--severity-medium-border);
+  --color-severity-high: var(--severity-high);
+  --color-severity-high-subtle: var(--severity-high-subtle);
+  --color-severity-high-border: var(--severity-high-border);
+  --color-severity-critical: var(--severity-critical);
+  --color-severity-critical-subtle: var(--severity-critical-subtle);
+  --color-severity-critical-border: var(--severity-critical-border);
+  --color-lifecycle-active: var(--lifecycle-active);
+  --color-lifecycle-active-subtle: var(--lifecycle-active-subtle);
+  --color-lifecycle-active-border: var(--lifecycle-active-border);
+  --color-lifecycle-expiring: var(--lifecycle-expiring);
+  --color-lifecycle-expiring-subtle: var(--lifecycle-expiring-subtle);
+  --color-lifecycle-expiring-border: var(--lifecycle-expiring-border);
+  --color-lifecycle-expired: var(--lifecycle-expired);
+  --color-lifecycle-expired-subtle: var(--lifecycle-expired-subtle);
+  --color-lifecycle-expired-border: var(--lifecycle-expired-border);
+  --color-lifecycle-rotating: var(--lifecycle-rotating);
+  --color-lifecycle-rotating-subtle: var(--lifecycle-rotating-subtle);
+  --color-lifecycle-rotating-border: var(--lifecycle-rotating-border);
+  --color-lifecycle-failed: var(--lifecycle-failed);
+  --color-lifecycle-failed-subtle: var(--lifecycle-failed-subtle);
+  --color-lifecycle-failed-border: var(--lifecycle-failed-border);
+  --color-lifecycle-inactive: var(--lifecycle-inactive);
+  --color-lifecycle-inactive-subtle: var(--lifecycle-inactive-subtle);
+  --color-lifecycle-inactive-border: var(--lifecycle-inactive-border);
+  --color-drift-added: var(--drift-added);
+  --color-drift-added-subtle: var(--drift-added-subtle);
+  --color-drift-added-border: var(--drift-added-border);
+  --color-drift-removed: var(--drift-removed);
+  --color-drift-removed-subtle: var(--drift-removed-subtle);
+  --color-drift-removed-border: var(--drift-removed-border);
+  --color-drift-modified: var(--drift-modified);
+  --color-drift-modified-subtle: var(--drift-modified-subtle);
+  --color-drift-modified-border: var(--drift-modified-border);
+  --color-drift-unchanged: var(--drift-unchanged);
+  --color-drift-unchanged-subtle: var(--drift-unchanged-subtle);
+  --color-drift-unchanged-border: var(--drift-unchanged-border);
+  --color-favorite: var(--favorite);
 
   /* Radii */
   --radius-sm: 0.25rem;

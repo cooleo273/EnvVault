@@ -3,6 +3,7 @@ import nextPlugin from '@next/eslint-plugin-next';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import { baseConfig } from './base.js';
+import { noHardcodedColors } from './rules/no-hardcoded-colors.js';
 
 /**
  * @param {{ tsconfigRootDir: string, ignores?: string[] }} options
@@ -24,6 +25,14 @@ export function nextConfig(options) {
         ...nextPlugin.configs.recommended.rules,
         ...nextPlugin.configs['core-web-vitals'].rules,
         ...reactHooks.configs.recommended.rules,
+      },
+    },
+    {
+      plugins: {
+        envvault: { rules: { 'no-hardcoded-colors': noHardcodedColors } },
+      },
+      rules: {
+        'envvault/no-hardcoded-colors': 'error',
       },
     },
   ];

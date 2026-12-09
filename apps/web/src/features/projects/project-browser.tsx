@@ -59,7 +59,7 @@ function FavoriteButton({
     >
       <Star
         aria-hidden="true"
-        className={cn('size-4', favorite && 'fill-amber-400 text-amber-500')}
+        className={cn('size-4', favorite && 'fill-favorite text-favorite')}
       />
     </Button>
   );
@@ -245,7 +245,7 @@ export function ProjectBrowser({
               update({ favorite: favorites ? null : 'true' });
             }}
           >
-            <Star aria-hidden="true" className={cn(favorites && 'fill-amber-400 text-amber-500')} />
+            <Star aria-hidden="true" className={cn(favorites && 'fill-favorite text-favorite')} />
             Favorites
           </Button>
           <div className="flex rounded-md border" role="group" aria-label="View">

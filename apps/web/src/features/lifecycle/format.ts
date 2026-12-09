@@ -25,27 +25,27 @@ import {
   type SecuritySummary,
   type ValidationStatus,
 } from '@envvault/shared';
-import type { StatusTone } from '@/design/tokens';
+import type { Tone } from '@/design/tokens';
 
 const DAY_MS = 86_400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Labelled {
   label: string;
-  tone: StatusTone;
+  tone: Tone;
 }
 
 /** UNKNOWN is worded as a missing fact, so nobody reads it as a healthy credential. */
 export const LIFECYCLE_STATUS: Record<LifecycleStatus, Labelled> = {
-  ACTIVE: { label: 'Active', tone: 'success' },
-  EXPIRING_SOON: { label: 'Expiring soon', tone: 'warning' },
-  EXPIRED: { label: 'Expired', tone: 'danger' },
-  ROTATION_PENDING: { label: 'Rotation awaiting approval', tone: 'warning' },
-  ROTATING: { label: 'Rotating', tone: 'info' },
-  VALIDATION_FAILED: { label: 'Validation failed', tone: 'danger' },
-  ROTATION_FAILED: { label: 'Rotation failed', tone: 'danger' },
-  REVOKED: { label: 'Revoked', tone: 'neutral' },
-  UNKNOWN: { label: 'Unknown expiry', tone: 'neutral' },
+  ACTIVE: { label: 'Active', tone: 'lifecycle-active' },
+  EXPIRING_SOON: { label: 'Expiring soon', tone: 'lifecycle-expiring' },
+  EXPIRED: { label: 'Expired', tone: 'lifecycle-expired' },
+  ROTATION_PENDING: { label: 'Rotation awaiting approval', tone: 'lifecycle-expiring' },
+  ROTATING: { label: 'Rotating', tone: 'lifecycle-rotating' },
+  VALIDATION_FAILED: { label: 'Validation failed', tone: 'lifecycle-failed' },
+  ROTATION_FAILED: { label: 'Rotation failed', tone: 'lifecycle-failed' },
+  REVOKED: { label: 'Revoked', tone: 'lifecycle-inactive' },
+  UNKNOWN: { label: 'Unknown expiry', tone: 'lifecycle-inactive' },
 };
 
 export const ROTATION_STATUS: Record<RotationStatus, Labelled> = {
@@ -391,11 +391,11 @@ export function alertIdFromParams(params: Params): string | undefined {
 /* ----------------------------------------------------------------- alerts */
 
 export const ALERT_SEVERITY: Record<AlertSeverity, Labelled> = {
-  INFO: { label: 'Info', tone: 'neutral' },
-  LOW: { label: 'Low', tone: 'info' },
-  MEDIUM: { label: 'Medium', tone: 'warning' },
-  HIGH: { label: 'High', tone: 'danger' },
-  CRITICAL: { label: 'Critical', tone: 'danger' },
+  INFO: { label: 'Info', tone: 'severity-info' },
+  LOW: { label: 'Low', tone: 'severity-low' },
+  MEDIUM: { label: 'Medium', tone: 'severity-medium' },
+  HIGH: { label: 'High', tone: 'severity-high' },
+  CRITICAL: { label: 'Critical', tone: 'severity-critical' },
 };
 
 export const ALERT_STATUS: Record<AlertStatus, Labelled> = {

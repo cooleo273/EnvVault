@@ -48,81 +48,84 @@ export const ICONS: Record<VisualIcon, LucideIcon> = {
   wrench: Wrench,
 };
 
-/** Static class strings per palette color (Tailwind needs literal class names). */
+/**
+ * Static class strings per swatch (Tailwind needs literal class names). The colors
+ * are the `--swatch-*` tokens in globals.css.
+ */
 export const COLOR_CLASSES: Record<VisualColor, { swatch: string; soft: string; dot: string }> = {
   slate: {
-    swatch: 'bg-slate-500',
-    soft: 'bg-slate-500/12 text-slate-700 dark:text-slate-300',
-    dot: 'bg-slate-500',
+    swatch: 'bg-swatch-slate',
+    soft: 'bg-swatch-slate/12 text-swatch-slate-text',
+    dot: 'bg-swatch-slate',
   },
   red: {
-    swatch: 'bg-red-500',
-    soft: 'bg-red-500/12 text-red-700 dark:text-red-300',
-    dot: 'bg-red-500',
+    swatch: 'bg-swatch-red',
+    soft: 'bg-swatch-red/12 text-swatch-red-text',
+    dot: 'bg-swatch-red',
   },
   orange: {
-    swatch: 'bg-orange-500',
-    soft: 'bg-orange-500/12 text-orange-700 dark:text-orange-300',
-    dot: 'bg-orange-500',
+    swatch: 'bg-swatch-orange',
+    soft: 'bg-swatch-orange/12 text-swatch-orange-text',
+    dot: 'bg-swatch-orange',
   },
   amber: {
-    swatch: 'bg-amber-500',
-    soft: 'bg-amber-500/14 text-amber-800 dark:text-amber-300',
-    dot: 'bg-amber-500',
+    swatch: 'bg-swatch-amber',
+    soft: 'bg-swatch-amber/12 text-swatch-amber-text',
+    dot: 'bg-swatch-amber',
   },
   green: {
-    swatch: 'bg-green-500',
-    soft: 'bg-green-500/12 text-green-700 dark:text-green-300',
-    dot: 'bg-green-500',
+    swatch: 'bg-swatch-green',
+    soft: 'bg-swatch-green/12 text-swatch-green-text',
+    dot: 'bg-swatch-green',
   },
   emerald: {
-    swatch: 'bg-emerald-500',
-    soft: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-    dot: 'bg-emerald-500',
+    swatch: 'bg-swatch-emerald',
+    soft: 'bg-swatch-emerald/12 text-swatch-emerald-text',
+    dot: 'bg-swatch-emerald',
   },
   teal: {
-    swatch: 'bg-teal-500',
-    soft: 'bg-teal-500/12 text-teal-700 dark:text-teal-300',
-    dot: 'bg-teal-500',
+    swatch: 'bg-swatch-teal',
+    soft: 'bg-swatch-teal/12 text-swatch-teal-text',
+    dot: 'bg-swatch-teal',
   },
   cyan: {
-    swatch: 'bg-cyan-500',
-    soft: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300',
-    dot: 'bg-cyan-500',
+    swatch: 'bg-swatch-cyan',
+    soft: 'bg-swatch-cyan/12 text-swatch-cyan-text',
+    dot: 'bg-swatch-cyan',
   },
   sky: {
-    swatch: 'bg-sky-500',
-    soft: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-    dot: 'bg-sky-500',
+    swatch: 'bg-swatch-sky',
+    soft: 'bg-swatch-sky/12 text-swatch-sky-text',
+    dot: 'bg-swatch-sky',
   },
   blue: {
-    swatch: 'bg-blue-500',
-    soft: 'bg-blue-500/12 text-blue-700 dark:text-blue-300',
-    dot: 'bg-blue-500',
+    swatch: 'bg-swatch-blue',
+    soft: 'bg-swatch-blue/12 text-swatch-blue-text',
+    dot: 'bg-swatch-blue',
   },
   indigo: {
-    swatch: 'bg-indigo-500',
-    soft: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300',
-    dot: 'bg-indigo-500',
+    swatch: 'bg-swatch-indigo',
+    soft: 'bg-swatch-indigo/12 text-swatch-indigo-text',
+    dot: 'bg-swatch-indigo',
   },
   violet: {
-    swatch: 'bg-violet-500',
-    soft: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
-    dot: 'bg-violet-500',
+    swatch: 'bg-swatch-violet',
+    soft: 'bg-swatch-violet/12 text-swatch-violet-text',
+    dot: 'bg-swatch-violet',
   },
   purple: {
-    swatch: 'bg-purple-500',
-    soft: 'bg-purple-500/12 text-purple-700 dark:text-purple-300',
-    dot: 'bg-purple-500',
+    swatch: 'bg-swatch-purple',
+    soft: 'bg-swatch-purple/12 text-swatch-purple-text',
+    dot: 'bg-swatch-purple',
   },
   pink: {
-    swatch: 'bg-pink-500',
-    soft: 'bg-pink-500/12 text-pink-700 dark:text-pink-300',
-    dot: 'bg-pink-500',
+    swatch: 'bg-swatch-pink',
+    soft: 'bg-swatch-pink/12 text-swatch-pink-text',
+    dot: 'bg-swatch-pink',
   },
 };
 
-function colorOf(color: string) {
+export function colorOf(color: string) {
   // Unknown values (e.g. from older data) fall back to slate.
   return (
     (COLOR_CLASSES as Partial<Record<string, (typeof COLOR_CLASSES)[VisualColor]>>)[color] ??
@@ -197,7 +200,7 @@ export function EnvironmentChip({
       <span className="truncate">{name}</span>
       {isProtected ? (
         <>
-          <ShieldCheck aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+          <ShieldCheck aria-hidden="true" className="size-3 shrink-0 text-protected" />
           <span className="sr-only">(protected)</span>
         </>
       ) : null}

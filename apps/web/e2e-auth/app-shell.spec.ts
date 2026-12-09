@@ -113,6 +113,31 @@ test.describe('app shell', () => {
     await expect(page.locator('html')).not.toHaveClass(/dark/);
   });
 
+  test('follows the system theme until a choice is made', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/dashboard');
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+  });
+
+  test('sets the saved theme before the app scripts run', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.addInitScript(() => {
+      localStorage.setItem('theme', 'dark');
+    });
+    // With every script file refused, only the inline script in the document can
+    // have set the class, which is what keeps the first paint in the right theme.
+    await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(
+      'dark',
+    );
+  });
+
   test('applies the table density preference', async ({ page }) => {
     await page.goto('/settings');
     await page.getByText('Compact', { exact: true }).click();

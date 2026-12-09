@@ -1,9 +1,9 @@
 import type * as React from 'react';
-import { STATUS_TONE_CLASSES, type StatusTone } from '@/design/tokens';
+import { STATUS_TONE_CLASSES, type Tone } from '@/design/tokens';
 import { cn } from '@/lib/utils';
 
 export interface StatusBadgeProps extends Omit<React.ComponentProps<'span'>, 'children'> {
-  tone: StatusTone;
+  tone: Tone;
   /** Visible text. Status is never conveyed by colour alone. */
   label: string;
   /** Show the leading status dot. */

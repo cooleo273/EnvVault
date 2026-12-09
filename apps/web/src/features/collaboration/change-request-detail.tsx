@@ -560,7 +560,7 @@ export function ChangeRequestDetail({
         <dd className="flex flex-wrap items-center gap-1.5">
           {request.environment.name}
           {request.environment.isProtected ? (
-            <span className="inline-flex items-center gap-1 rounded-sm border border-warning-border bg-warning-subtle px-1.5 py-px text-2xs font-medium text-warning">
+            <span className="inline-flex items-center gap-1 rounded-sm border border-protected-border bg-protected-subtle px-1.5 py-px text-2xs font-medium text-protected">
               <ShieldCheck aria-hidden="true" className="size-3" />
               Protected
             </span>

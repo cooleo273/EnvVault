@@ -6,10 +6,10 @@ import { EmptyState } from '@/components/feedback/states';
 import { StatusBadge, type StatusBadgeProps } from '@/components/feedback/status-badge';
 
 const CHANGE: Record<DiffRow['change'], { tone: StatusBadgeProps['tone']; label: string }> = {
-  added: { tone: 'success', label: 'Added since' },
-  removed: { tone: 'danger', label: 'Removed since' },
-  modified: { tone: 'warning', label: 'Changed' },
-  unchanged: { tone: 'neutral', label: 'Unchanged' },
+  added: { tone: 'drift-added', label: 'Added since' },
+  removed: { tone: 'drift-removed', label: 'Removed since' },
+  modified: { tone: 'drift-modified', label: 'Changed' },
+  unchanged: { tone: 'drift-unchanged', label: 'Unchanged' },
 };
 
 const FIELD_LABELS: Record<string, string> = {
