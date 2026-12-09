@@ -216,6 +216,8 @@ export const envSchema = z
     LIFECYCLE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
     /** Rotation requests, retries and cancellations by one user, per minute. */
     ROTATION_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    /** Name searches across a workspace by one user, per minute. */
+    SEARCH_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(120),
     /** Sync jobs one instance runs at a time. */
     INTEGRATION_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
     /** Minutes between scheduled connection checks; 0 turns them off. Failures back off from this. */

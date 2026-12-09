@@ -272,6 +272,32 @@ function emptyToNull(value: string | null | undefined): string | null | undefine
 export class SecretRepository {
   constructor(private readonly db: DbClient) {}
 
+  /**
+   * Names of live variables in the given environments that contain the text.
+   * Selects the id, the name and the environment and nothing else: this is
+   * what a search across a workspace may see.
+   */
+  async searchNames(
+    workspaceId: string,
+    environmentIds: readonly string[],
+    text: string,
+    take: number,
+  ): Promise<{ id: string; key: string; environmentId: string }[]> {
+    if (environmentIds.length === 0) return [];
+    return this.db.secret.findMany({
+      where: {
+        workspaceId,
+        environmentId: { in: [...environmentIds] },
+        deletedAt: null,
+        // Prisma passes % and _ through to LIKE; a search for A_B must not match AXB.
+        key: { contains: text.replace(/[\\%_]/g, (c) => `\\${c}`), mode: 'insensitive' },
+      },
+      select: { id: true, key: true, environmentId: true },
+      orderBy: [{ key: 'asc' }, { id: 'asc' }],
+      take,
+    });
+  }
+
   async list(
     scope: EnvironmentScope,
     query: SecretListQuery,

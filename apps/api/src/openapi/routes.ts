@@ -30,6 +30,8 @@ import {
   keyProviderCheckSchema,
   rotateWorkspaceKeyResultSchema,
   workspaceEncryptionSchema,
+  workspaceSearchQuerySchema,
+  workspaceSearchSchema,
   workspaceKeyProviderOptionsSchema,
 } from '@envvault/shared';
 import {
@@ -1910,6 +1912,17 @@ export const ROUTES: readonly RouteDoc[] = [
     status: 200,
   },
 
+  {
+    method: 'get',
+    path: `${W}/search`,
+    summary:
+      'Projects, environments and variable names that contain the text. Names only: never a value, a version or a description.',
+    tag: 'Search',
+    permission: 'workspace:read; environment:read for an environment; secret:list for a variable',
+    query: workspaceSearchQuerySchema,
+    response: workspaceSearchSchema,
+    status: 200,
+  },
   {
     method: 'get',
     path: `${W}/lifecycle`,

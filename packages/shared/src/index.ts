@@ -27,6 +27,7 @@ export * from './schemas/notifications.js';
 export * from './domain/change-request.js';
 export * from './schemas/collaboration.js';
 export * from './schemas/lifecycle.js';
+export * from './schemas/search.js';
 export * from './schemas/encryption.js';
 export * from './domain/lifecycle.js';
 export * from './schemas/error-catalog.js';

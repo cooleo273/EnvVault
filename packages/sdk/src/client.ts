@@ -241,6 +241,8 @@ import {
   type KeyProviderCheck,
   type RotateWorkspaceKeyResult,
   type WorkspaceEncryption,
+  type WorkspaceSearch,
+  type WorkspaceSearchQuery,
   type WorkspaceKeyProviderOptions,
   type CreateWorkspaceKeyChangeInput,
   type WorkspaceChangeRequest,
@@ -321,6 +323,7 @@ import {
   keyProviderCheckSchema,
   rotateWorkspaceKeyResultSchema,
   workspaceEncryptionSchema,
+  workspaceSearchSchema,
   workspaceKeyProviderOptionsSchema,
   workspaceChangeRequestListSchema,
   workspaceChangeRequestSchema,
@@ -2382,6 +2385,18 @@ export class EnvVaultClient {
       method: 'POST',
       body,
       schema: changeRequestSchema,
+    });
+  }
+
+  /* -------------------------------------------------------------------- search */
+
+  /**
+   * Projects, environments and variable names that contain the text, limited
+   * to what the caller may already list. Names only, never a value.
+   */
+  searchWorkspace(workspaceId: string, query: WorkspaceSearchQuery): Promise<WorkspaceSearch> {
+    return this.request(`${workspacePath(workspaceId)}/search${toQuery(query)}`, {
+      schema: workspaceSearchSchema,
     });
   }
 

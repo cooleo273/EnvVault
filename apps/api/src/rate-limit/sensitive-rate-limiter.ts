@@ -28,7 +28,8 @@ export type SensitiveAction =
   | 'comment'
   | 'share-create'
   | 'share-retrieve'
-  | 'rotation';
+  | 'rotation'
+  | 'search';
 
 interface Rule {
   limit: number;
@@ -62,6 +63,7 @@ const MESSAGES: Record<SensitiveAction, string> = {
   'share-retrieve':
     'Too many shared values were opened in a short time. Wait a minute and try again.',
   rotation: 'Too many rotation requests in a short time. Wait a minute and try again.',
+  search: 'Too many searches in a short time. Wait a minute and try again.',
 };
 
 export interface ConsumeInput {
@@ -128,6 +130,7 @@ export class SensitiveRateLimiter {
         resourceLimit: env.SECRET_SHARE_RETRIEVE_RESOURCE_RATE_LIMIT,
       },
       rotation: { limit: env.ROTATION_RATE_LIMIT, windowMs: minute },
+      search: { limit: env.SEARCH_RATE_LIMIT, windowMs: minute },
     };
   }
 
