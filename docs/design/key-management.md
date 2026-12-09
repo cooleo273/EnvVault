@@ -416,14 +416,15 @@ Stated so the size is not a surprise:
 
 ### Schema
 
-| Change                        | Detail                                                                                                                                                                                                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `encryption_keys` new columns | `wrapped_key` bytea, `root_provider`, `root_key_ref`, `root_key_version`, `previous_wrapped_key` and its three root columns, `verified_at`. Null for legacy `local` rows.                                                                                        |
-| `workspace_key_configs` new   | One row per workspace: kind (`PLATFORM`, `VAULT_TRANSIT`; `AWS_KMS` reserved), settings that are not secret (address, mount, key name, namespace), a reference to the encrypted credential, status, last check time, last error category.                        |
-| `change_requests`             | New kind `WORKSPACE_KEY_CHANGE`. `project_id` and `environment_id` nullable, with a check constraint that allows null only for that kind and requires both otherwise. New nullable column `execute_after`. A plain foreign key on `workspace_id` if none exists. |
-| Constraints                   | A wrapped key is 1 to 4096 bytes. A `kek` row must have a wrapping. A trigger allows only the wrapping columns and status to change.                                                                                                                             |
+| Change                        | Detail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encryption_keys` new columns | `key_version`, `wrapped_key`, `root_provider`, `root_key_ref`, `root_key_version`, `previous_wrapped_key` and its three root columns, `verified_at`. Null for legacy `local` rows. **One row per KEK version:** a workspace key row has provider `kek`, its own id, and `kms_key_ref` equal to that id. An envelope names the row id as its key id and the KEK version as its key version, so the existing key registration finds the row unchanged. A rotation adds a row with a new id and the next `key_version`; the newest row that is not retired is the active one. `key_version` is immutable, unique per workspace, and separate from the older `version` column, which keeps counting every key row of the workspace. |
+| `workspace_key_configs` new   | One row per workspace: kind (`PLATFORM`, `VAULT_TRANSIT`; `AWS_KMS` reserved), settings that are not secret (address, mount, key name, namespace), a reference to the encrypted credential, status, last check time, last error category.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `change_requests`             | New kind `WORKSPACE_KEY_CHANGE`. `project_id` and `environment_id` nullable, with a check constraint that allows null only for that kind and requires both otherwise. New nullable column `execute_after`. A plain foreign key on `workspace_id` if none exists.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Constraints                   | A wrapped key is 1 to 4096 bytes. A `kek` row must have a wrapping. A trigger allows only the wrapping columns and status to change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-Two migrations: enum values first, tables and columns second. Neither is applied to Neon
+Check constraints keep a wrapping complete or absent and test each column for NULL by name,
+because a CHECK passes on NULL. Two migrations: enum values first, tables and columns second. Neither is applied to Neon
 without explicit instruction.
 
 ### API routes (under `/workspaces/:workspaceId`)
@@ -488,16 +489,44 @@ never from user text.
 
 ```
 ENCRYPTION_PROVIDER=none | local | openbao
-OPENBAO_ADDR, OPENBAO_CA_FILE, OPENBAO_NAMESPACE
-OPENBAO_TRANSIT_MOUNT, OPENBAO_TRANSIT_KEY
-OPENBAO_ROLE_ID, OPENBAO_SECRET_ID_FILE
-ENCRYPTION_KEK_CACHE_TTL_SECONDS=300
-ENCRYPTION_LEGACY_KEYRING_FILE          # decrypt only, during migration
-BYOK_VAULT_ENABLED=false
-BYOK_VAULT_ALLOWED_HOSTS
+OPENBAO_ADDR, OPENBAO_NAMESPACE
+OPENBAO_TRANSIT_MOUNT=transit, OPENBAO_TRANSIT_KEY
+OPENBAO_APPROLE_MOUNT=approle, OPENBAO_ROLE_ID, OPENBAO_SECRET_ID_FILE
+ENCRYPTION_KEK_CACHE_TTL_SECONDS=300        # 30 to 900
+ENCRYPTION_LEGACY_KEYRING_FILE              # decrypt only, during migration
+BYOK_VAULT_ENABLED=false                    # Part B, not built yet
+BYOK_VAULT_ALLOWED_HOSTS                    # Part B, not built yet
 ```
 
-BYOK is off by default. `local` as a root is refused in production.
+As built for Part A:
+
+- With `ENCRYPTION_PROVIDER` unset or `local`, nothing changes: the same provider object, the
+  same envelopes, no workspace key rows. A test proves it.
+- `openbao` is refused when `NODE_ENV` is `production`, matching the decision that Part A is
+  for development and CI until a staging deployment and an independent review exist.
+- A setting that belongs to another provider is an error, never ignored.
+- There is no `OPENBAO_CA_FILE`. A private CA is given to Node with `NODE_EXTRA_CA_CERTS`.
+  `http` is accepted only on loopback.
+- The secret id file is read at every sign in, so a rotated secret id needs no restart.
+- **Start.** A provider that is down, sealed or refusing at start does not stop the API. It
+  starts, logs the category, and reads fail closed until the provider answers. Any other
+  configuration fault stops the start, as a broken keyring does today.
+- **Sign in limits.** A request repeats a refused call at most once, and only after a new
+  sign in. A token refused within 30 seconds of being issued is not replaced, because a new
+  one would be refused the same way. A failed sign in is not repeated until a wait has
+  passed; the wait starts at 5 seconds and doubles to 5 minutes. A rejected AppRole
+  credential is `KEY_ACCESS_DENIED`, not an outage.
+- **Readiness.** `/health/ready` asks the provider to wrap and unwrap a probe, at most once
+  every 15 seconds, and reports `encryption: down` while it cannot. The instance stays ready,
+  because sign in, metadata and audit need no key. A broken local keyring still fails
+  readiness, as before.
+- **Alerts.** Each failed read or write records `encryption.provider_unavailable` or
+  `encryption.key_access_denied` in the audit trail. The lifecycle worker counts them per
+  workspace over 5 minutes and raises an EVENT alert: HIGH after 3 unavailable, CRITICAL on
+  the first refusal. They are facts, not tunable detection rules. Until
+  `workspace_key:manage` exists they go to the holders of `security_alert:manage`.
+- Not covered yet: integration credentials fail closed under the same errors but do not
+  record these two audit actions.
 
 ## 13. Tests
 

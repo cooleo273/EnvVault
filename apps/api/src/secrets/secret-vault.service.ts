@@ -10,7 +10,7 @@ import {
   withTransaction,
   workspaceScopeOf,
 } from '@envvault/database';
-import { SECRET_ERROR_CODES } from '@envvault/shared';
+import { ENCRYPTION_ALERTS, SECRET_ERROR_CODES } from '@envvault/shared';
 import { ApiException } from '../common/api-exception.js';
 import type { ValidationExceptionBody } from '../common/filters/all-exceptions.filter.js';
 import { uuidV7 } from '../common/uuid-v7.js';
@@ -65,6 +65,20 @@ export function cryptoFailure(error: unknown): ApiException {
       HttpStatus.SERVICE_UNAVAILABLE,
       SECRET_ERROR_CODES.ENCRYPTION_UNAVAILABLE,
       'Encryption keys are not available, so values cannot be stored or read right now.',
+    );
+  }
+  if (code === 'KEY_PROVIDER_UNAVAILABLE') {
+    return new ApiException(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      SECRET_ERROR_CODES.KEY_PROVIDER_UNAVAILABLE,
+      'The key provider is not answering, so values cannot be stored or read right now.',
+    );
+  }
+  if (code === 'KEY_ACCESS_DENIED') {
+    return new ApiException(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      SECRET_ERROR_CODES.KEY_ACCESS_DENIED,
+      'The key provider refused access to this workspace key, so its values cannot be stored or read.',
     );
   }
   if (code === 'INVALID_INPUT') {
@@ -353,6 +367,37 @@ export class SecretVault {
       );
     } catch (auditError) {
       this.logger.error(`Could not record ${action} (${errorLabel(auditError)})`);
+    }
+    await this.auditProviderFailure(ctx, error);
+  }
+
+  /**
+   * A key provider that is down or refuses access is recorded under its own
+   * action, per workspace, so the monitor can raise an alert from the count.
+   */
+  private async auditProviderFailure(ctx: VaultContext, error: unknown): Promise<void> {
+    const code = isCryptoError(error) ? error.code : null;
+    const alert =
+      code === 'KEY_PROVIDER_UNAVAILABLE'
+        ? ENCRYPTION_ALERTS.unavailable
+        : code === 'KEY_ACCESS_DENIED'
+          ? ENCRYPTION_ALERTS.denied
+          : null;
+    if (!alert) return;
+    try {
+      await this.audit(
+        this.repos,
+        ctx,
+        alert.action,
+        null,
+        { errorCode: code },
+        {
+          outcome: 'FAILURE',
+          resourceType: 'workspace',
+        },
+      );
+    } catch (auditError) {
+      this.logger.error(`Could not record ${alert.action} (${errorLabel(auditError)})`);
     }
   }
 

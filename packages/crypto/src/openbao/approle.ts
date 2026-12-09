@@ -14,30 +14,64 @@ export interface AppRoleOptions {
   readonly now?: () => number;
 }
 
+/** A token this young that is refused was not refused for being old. */
+const FRESH_TOKEN_MS = 30_000;
+const BACKOFF_FIRST_MS = 5_000;
+const BACKOFF_MAX_MS = 300_000;
+
 /**
  * Signs in with AppRole and keeps the token until shortly before it expires.
  * Concurrent callers share one sign in. The token lives only in this object.
+ *
+ * A sign in that fails is not repeated at once. The failure is handed to
+ * every caller until a wait has passed, and the wait doubles each time, up to
+ * five minutes. A revoked credential therefore costs the provider a handful
+ * of requests an hour, however many requests the API serves.
  */
 export class AppRoleTokenSource {
   readonly #options: AppRoleOptions;
-  #token: { value: string; renewAt: number } | null = null;
+  #token: { value: string; issuedAt: number; renewAt: number } | null = null;
   #pending: Promise<string> | null = null;
+  #failure: { error: Error; until: number; wait: number } | null = null;
 
   constructor(options: AppRoleOptions) {
     this.#options = options;
   }
 
-  /** Drops the held token, so the next call signs in again. */
-  forget(): void {
+  #now(): number {
+    return (this.#options.now ?? Date.now)();
+  }
+
+  /**
+   * Drops the held token after the provider refused it, so the next call
+   * signs in again. A token issued moments ago is kept: signing in again
+   * would return an equally refused one, once per request.
+   */
+  forget(): boolean {
+    if (!this.#token) return false;
+    if (this.#now() - this.#token.issuedAt < FRESH_TOKEN_MS) return false;
     this.#token = null;
+    return true;
   }
 
   token = (): Promise<string> => {
-    const now = (this.#options.now ?? Date.now)();
+    const now = this.#now();
     if (this.#token && now < this.#token.renewAt) return Promise.resolve(this.#token.value);
-    this.#pending ??= this.#login().finally(() => {
-      this.#pending = null;
-    });
+    if (this.#failure && now < this.#failure.until) return Promise.reject(this.#failure.error);
+    this.#pending ??= this.#login()
+      .then((token) => {
+        this.#failure = null;
+        return token;
+      })
+      .catch((error: unknown) => {
+        const wait = Math.min(BACKOFF_MAX_MS, (this.#failure?.wait ?? BACKOFF_FIRST_MS / 2) * 2);
+        const failure = error instanceof Error ? error : new KeyProviderUnavailableError();
+        this.#failure = { error: failure, until: this.#now() + wait, wait };
+        throw failure;
+      })
+      .finally(() => {
+        this.#pending = null;
+      });
     return this.#pending;
   };
 
@@ -74,7 +108,11 @@ export class AppRoleTokenSource {
     const seconds = typeof auth.lease_duration === 'number' ? auth.lease_duration : 0;
     // Signing in again at 80% of the lease leaves room for a slow provider.
     const renewAt = (this.#options.now ?? Date.now)() + Math.max(0, seconds) * 800;
-    this.#token = { value: auth.client_token, renewAt };
+    this.#token = {
+      value: auth.client_token,
+      issuedAt: (this.#options.now ?? Date.now)(),
+      renewAt,
+    };
     return auth.client_token;
   }
 }

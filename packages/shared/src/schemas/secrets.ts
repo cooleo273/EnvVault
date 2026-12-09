@@ -28,6 +28,10 @@ export const SECRET_ERROR_CODES = {
   SECRET_VALUE_REQUIRED: 'SECRET_VALUE_REQUIRED',
   /** Keys are not configured or the referenced key version is missing. */
   ENCRYPTION_UNAVAILABLE: 'ENCRYPTION_UNAVAILABLE',
+  /** The key provider did not answer or is sealed. Values are unreadable until it returns. */
+  KEY_PROVIDER_UNAVAILABLE: 'KEY_PROVIDER_UNAVAILABLE',
+  /** The key provider refused access to this workspace's key. Retrying does not help. */
+  KEY_ACCESS_DENIED: 'KEY_ACCESS_DENIED',
   /** The stored value failed authentication (tampering or a wrong key). */
   SECRET_INTEGRITY_ERROR: 'SECRET_INTEGRITY_ERROR',
 } as const;

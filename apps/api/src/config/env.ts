@@ -114,7 +114,7 @@ export const envSchema = z
      * implicitly. `local` is the self-managed development keyring and is
      * refused in production.
      */
-    ENCRYPTION_PROVIDER: z.enum(['none', 'local']).default('none'),
+    ENCRYPTION_PROVIDER: z.enum(['none', 'local', 'openbao']).default('none'),
     /** Absolute path of the keyring created by `pnpm crypto:init:dev`. */
     ENCRYPTION_KEYRING_FILE: z.string().min(1).optional(),
     /** Alternative to the file: base64 of the keyring JSON (server-side secret). */
@@ -125,6 +125,37 @@ export const envSchema = z
      * production API refuses to start with the local provider.
      */
     ENCRYPTION_SELF_MANAGED_ACKNOWLEDGED: booleanString.default(false),
+
+    /*
+     * `openbao`: the platform key is a Transit key in a self hosted OpenBao
+     * (docs/design/key-management.md). The API signs in with AppRole and only
+     * asks for workspace keys to be wrapped and unwrapped. Development and CI
+     * only for now.
+     */
+    OPENBAO_ADDR: z.url({ protocol: /^https?$/ }).optional(),
+    OPENBAO_NAMESPACE: z.string().min(1).max(200).optional(),
+    OPENBAO_TRANSIT_MOUNT: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+      .default('transit'),
+    OPENBAO_TRANSIT_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+      .optional(),
+    OPENBAO_APPROLE_MOUNT: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+      .default('approle'),
+    OPENBAO_ROLE_ID: z.string().min(1).max(200).optional(),
+    /** Absolute path of a file holding the AppRole secret id. Read at every sign in. */
+    OPENBAO_SECRET_ID_FILE: z.string().min(1).optional(),
+    /** How long an unwrapped workspace key stays in memory. Also the delay of a revocation. */
+    ENCRYPTION_KEK_CACHE_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(300),
+    /**
+     * With `openbao`, during migration only: the old keyring, used to read
+     * envelopes that still name it. Nothing is written with it.
+     */
+    ENCRYPTION_LEGACY_KEYRING_FILE: z.string().min(1).optional(),
 
     /*
      * HMAC keys for audit seals and idempotency fingerprints, created with
@@ -298,6 +329,51 @@ export const envSchema = z
         path: ['ENCRYPTION_PROVIDER'],
         message: 'must be "local" when a keyring is configured (keys are never ignored silently)',
       });
+    }
+    const openbaoSettings = [
+      'OPENBAO_ADDR',
+      'OPENBAO_TRANSIT_KEY',
+      'OPENBAO_ROLE_ID',
+      'OPENBAO_SECRET_ID_FILE',
+    ] as const;
+    if (env.ENCRYPTION_PROVIDER !== 'openbao') {
+      for (const name of [...openbaoSettings, 'ENCRYPTION_LEGACY_KEYRING_FILE'] as const) {
+        if (env[name] !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'is only used with ENCRYPTION_PROVIDER=openbao',
+          });
+        }
+      }
+    } else {
+      for (const name of openbaoSettings) {
+        if (env[name] === undefined) {
+          ctx.addIssue({ code: 'custom', path: [name], message: 'is required for openbao' });
+        }
+      }
+      if (keyringSources > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENCRYPTION_KEYRING_FILE'],
+          message:
+            'is not used with openbao; name the old keyring in ENCRYPTION_LEGACY_KEYRING_FILE while migrating',
+        });
+      }
+      for (const name of ['OPENBAO_SECRET_ID_FILE', 'ENCRYPTION_LEGACY_KEYRING_FILE'] as const) {
+        const value = env[name];
+        if (value !== undefined && !isAbsolute(value)) {
+          ctx.addIssue({ code: 'custom', path: [name], message: 'must be an absolute path' });
+        }
+      }
+      if (env.NODE_ENV === 'production') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENCRYPTION_PROVIDER'],
+          message:
+            'openbao is for development and CI until a staging deployment and an independent review exist (docs/design/key-management.md)',
+        });
+      }
     }
     if (env.ENCRYPTION_PROVIDER === 'local') {
       if (keyringSources !== 1) {

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { createRepositories, type Repositories, type ScheduledPolicy } from '@envvault/database';
 import {
   DETECTION_RULES,
+  ENCRYPTION_ALERTS,
   detectionBucket,
   type DetectionRuleDefinition,
   dueWarnings,
@@ -217,6 +218,43 @@ export class LifecycleMonitor {
         });
         if (id) raised += 1;
       }
+    }
+    return raised;
+  }
+
+  /**
+   * Raises an alert for each workspace whose reads or writes failed because
+   * the key provider was down or refused access. Counted from the audit
+   * trail, so every API instance sees the same total.
+   */
+  async encryptionAlerts(now: Date): Promise<number> {
+    const { windowMinutes, unavailable, denied } = ENCRYPTION_ALERTS;
+    let raised = 0;
+    try {
+      const counts = await this.repos.securityAlerts.auditCountsByWorkspace({
+        actions: [unavailable.action, denied.action],
+        since: new Date(now.getTime() - windowMinutes * 60_000),
+        limit: GROUPS_PER_RULE,
+      });
+      for (const row of counts) {
+        const alert = row.action === denied.action ? denied : unavailable;
+        if (row.count < alert.threshold) continue;
+        const id = await this.alerts.raise({
+          workspaceId: row.workspaceId,
+          type: alert.type,
+          kind: 'EVENT',
+          severity: alert.severity,
+          title: alert.title,
+          detail: { count: row.count, errorCode: alert.action },
+          dedupeKey: `${alert.type}:${String(detectionBucket(row.lastAt, windowMinutes))}`,
+          now,
+        });
+        if (id) raised += 1;
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Key provider alerts not evaluated (${error instanceof Error ? error.name : 'unknown'})`,
+      );
     }
     return raised;
   }

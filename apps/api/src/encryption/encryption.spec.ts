@@ -249,3 +249,103 @@ describe('EncryptionModule', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('openbao configuration', () => {
+  const openbao = {
+    ...base,
+    ENCRYPTION_PROVIDER: 'openbao',
+    OPENBAO_ADDR: 'http://127.0.0.1:1',
+    OPENBAO_TRANSIT_KEY: 'envvault',
+    OPENBAO_ROLE_ID: 'synthetic-role-id',
+    OPENBAO_SECRET_ID_FILE: '/nonexistent/secret-id',
+  };
+
+  it('needs its address, key, role id and secret id file', () => {
+    expect(issues({ ...base, ENCRYPTION_PROVIDER: 'openbao' })).toEqual([
+      expect.stringContaining('OPENBAO_ADDR: is required'),
+      expect.stringContaining('OPENBAO_TRANSIT_KEY: is required'),
+      expect.stringContaining('OPENBAO_ROLE_ID: is required'),
+      expect.stringContaining('OPENBAO_SECRET_ID_FILE: is required'),
+    ]);
+    expect(issues(openbao)).toEqual([]);
+    expect(parseEnv(openbao).ENCRYPTION_KEK_CACHE_TTL_SECONDS).toBe(300);
+  });
+
+  it('never ignores a setting that belongs to another provider', () => {
+    expect(issues({ ...base, OPENBAO_ADDR: 'http://127.0.0.1:8200' })).toEqual([
+      expect.stringContaining('OPENBAO_ADDR: is only used with ENCRYPTION_PROVIDER=openbao'),
+    ]);
+    expect(
+      issues({ ...base, ENCRYPTION_LEGACY_KEYRING_FILE: '/keys/old.json' }).join(' '),
+    ).toContain('ENCRYPTION_LEGACY_KEYRING_FILE: is only used with');
+    expect(issues({ ...openbao, ENCRYPTION_KEYRING_FILE: '/keys/k.json' }).join(' ')).toContain(
+      'ENCRYPTION_LEGACY_KEYRING_FILE',
+    );
+  });
+
+  it('wants absolute paths and a cache period within bounds', () => {
+    expect(issues({ ...openbao, OPENBAO_SECRET_ID_FILE: 'secret-id' }).join(' ')).toContain(
+      'OPENBAO_SECRET_ID_FILE: must be an absolute path',
+    );
+    for (const seconds of ['29', '901', 'soon']) {
+      expect(issues({ ...openbao, ENCRYPTION_KEK_CACHE_TTL_SECONDS: seconds })).not.toEqual([]);
+    }
+  });
+
+  it('is refused in production', () => {
+    const production = {
+      ...openbao,
+      NODE_ENV: 'production',
+      OPENBAO_ADDR: 'https://bao.example.test',
+    };
+    expect(issues(production).join(' ')).toContain('openbao is for development and CI');
+  });
+
+  it('starts without the provider and says why, so nothing that needs no key is blocked', async () => {
+    const runtime = await loadEncryption(parseEnv(openbao));
+    expect(runtime.status).toBe('ready');
+    if (runtime.status !== 'ready') return;
+    expect(runtime.workspaceKeys?.startupProblem).toBe('KEY_PROVIDER_UNAVAILABLE');
+    expect(runtime.provider.providerId).toBe('kek');
+    await expect(
+      runtime.provider.generateDataKey({
+        purpose: 'secret-value',
+        fields: [['workspaceId', randomUUID()]],
+      }),
+    ).rejects.toMatchObject({ code: 'KEY_PROVIDER_UNAVAILABLE' });
+  });
+});
+
+describe('unchanged without openbao', () => {
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'envvault-api-default-'));
+  });
+
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it('gives exactly the local provider, with no workspace key layer', async () => {
+    const path = join(directory, 'keyring.json');
+    await writeKeyringFile(path, generateKeyring());
+    const runtime = await loadEncryption(
+      parseEnv({ ...base, ENCRYPTION_PROVIDER: 'local', ENCRYPTION_KEYRING_FILE: path }),
+    );
+    expect(runtime.status).toBe('ready');
+    if (runtime.status !== 'ready') return;
+    expect(runtime.provider).toBeInstanceOf(LocalKeyProvider);
+    expect(runtime.workspaceKeys).toBeUndefined();
+    expect(Object.keys(runtime).sort()).toEqual(['provider', 'status']);
+  });
+
+  it('stays disabled when nothing is configured', async () => {
+    expect(await loadEncryption(parseEnv(base))).toBe(DISABLED_ENCRYPTION);
+    expect(parseEnv(base)).toMatchObject({
+      ENCRYPTION_PROVIDER: 'none',
+      OPENBAO_TRANSIT_MOUNT: 'transit',
+    });
+    expect(parseEnv(base).OPENBAO_ADDR).toBeUndefined();
+  });
+});

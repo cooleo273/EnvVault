@@ -280,6 +280,8 @@ export const ALERT_TYPES = [
   'permissions.rapid_changes',
   'environment.protection_changed',
   'integration.repeated_failures',
+  'encryption.provider_unavailable',
+  'encryption.key_access_denied',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
@@ -408,6 +410,29 @@ export const DETECTION_RULES: readonly DetectionRuleDefinition[] = [
     severity: 'LOW',
   },
 ];
+
+/**
+ * Key provider failures are facts, not signals, so they are not detection
+ * rules: nobody tunes them and they are counted per workspace, not per actor.
+ * Each failed read or write records one of these audit actions.
+ */
+export const ENCRYPTION_ALERTS = {
+  windowMinutes: 5,
+  unavailable: {
+    type: 'encryption.provider_unavailable',
+    action: 'encryption.provider_unavailable',
+    threshold: 3,
+    severity: 'HIGH',
+    title: 'The key provider is not answering',
+  },
+  denied: {
+    type: 'encryption.key_access_denied',
+    action: 'encryption.key_access_denied',
+    threshold: 1,
+    severity: 'CRITICAL',
+    title: 'The key provider refused access to the workspace key',
+  },
+} as const;
 
 export const DETECTION_RULE_LIMITS = {
   minWindowMinutes: 1,

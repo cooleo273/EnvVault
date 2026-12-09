@@ -62,12 +62,26 @@ describe('HealthService', () => {
     const up = () => Promise.resolve({ status: 'up' as const, latencyMs: 1 });
     const broken = {
       isConfigured: true,
-      provider: () => ({ getActiveKeyVersion: () => Promise.reject(new Error('gone')) }),
+      usesExternalProvider: false,
+      rootKeyUsable: () => Promise.resolve(false),
     } as unknown as KeyManagementService;
     const failing = { ping: () => Promise.reject(new Error('down')) } as unknown as Redis;
     const noKeys = await createService(up, { keys: broken }).readiness();
     expect(noKeys).toMatchObject({ status: 'error', checks: { encryption: { status: 'down' } } });
     const noRedis = await createService(up, { redis: failing }).readiness();
     expect(noRedis).toMatchObject({ status: 'ok', checks: { rateLimitStore: { status: 'down' } } });
+  });
+
+  it('stays ready and says so when a key provider outside the process is down', async () => {
+    const up = () => Promise.resolve({ status: 'up' as const, latencyMs: 1 });
+    const sealed = {
+      isConfigured: true,
+      usesExternalProvider: true,
+      rootKeyUsable: () => Promise.resolve(false),
+    } as unknown as KeyManagementService;
+    expect(await createService(up, { keys: sealed }).readiness()).toMatchObject({
+      status: 'ok',
+      checks: { encryption: { status: 'down' } },
+    });
   });
 });

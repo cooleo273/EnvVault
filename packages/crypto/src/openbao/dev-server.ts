@@ -12,6 +12,8 @@ import { join } from 'node:path';
 export interface DevOpenBao {
   readonly address: string;
   readonly rootToken: string;
+  /** The single unseal key of a dev mode server. */
+  readonly unsealKey: string;
   /** Calls the HTTP API with the root token. Resolves with the status and parsed body. */
   api(method: string, path: string, body?: object): Promise<{ status: number; data: unknown }>;
   stop(): Promise<void>;
@@ -45,8 +47,17 @@ export async function startDevOpenBao(binary: string): Promise<DevOpenBao> {
       `-dev-root-token-id=${rootToken}`,
       `-dev-listen-address=127.0.0.1:${String(port)}`,
     ],
-    { stdio: 'ignore', shell: false, env: { HOME: home, PATH: process.env.PATH ?? '' } },
+    {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      shell: false,
+      env: { HOME: home, PATH: process.env.PATH ?? '' },
+    },
   );
+  // Dev mode prints its unseal key once, at start.
+  let output = '';
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+    if (output.length < 65_536) output += chunk;
+  });
   const exited = new Promise<void>((resolve) => {
     child.once('exit', () => {
       resolve();
@@ -72,7 +83,10 @@ export async function startDevOpenBao(binary: string): Promise<DevOpenBao> {
     if (child.exitCode !== null) break;
     try {
       const health = await fetch(`${address}/v1/sys/health`);
-      if (health.status === 200) return { address, rootToken, api, stop };
+      const unsealKey = /Unseal Key: (\S+)/.exec(output)?.[1];
+      if (health.status === 200 && unsealKey) {
+        return { address, rootToken, unsealKey, api, stop };
+      }
     } catch {
       // Not listening yet.
     }

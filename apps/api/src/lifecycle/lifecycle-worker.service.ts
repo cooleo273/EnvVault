@@ -96,6 +96,7 @@ export class LifecycleWorkerService implements OnApplicationBootstrap, OnApplica
       await this.monitor.warnExpiring(now, PER_PASS);
       await this.monitor.announceExpired(now, PER_PASS);
       await this.monitor.detect(now);
+      await this.monitor.encryptionAlerts(now);
       await this.monitor.escalate(now, PER_PASS);
       await this.purge(now);
     } catch (error) {

@@ -47,12 +47,51 @@ describe('AppRoleTokenSource', () => {
     expect(fetchStub).toHaveBeenCalledTimes(1);
   });
 
-  it('signs in again after the token is forgotten', async () => {
+  it('signs in again after an aged token is forgotten, and keeps a fresh one', async () => {
     let issued = 0;
-    const { tokens } = source(() => granted(`token-${String((issued += 1))}`));
+    const { tokens, clock } = source(() => granted(`token-${String((issued += 1))}`));
     await tokens.token();
-    tokens.forget();
+    // Refused within moments of being issued: another sign in would not help.
+    expect(tokens.forget()).toBe(false);
+    expect(await tokens.token()).toBe('token-1');
+    clock.now += 30_001;
+    expect(tokens.forget()).toBe(true);
     expect(await tokens.token()).toBe('token-2');
+  });
+
+  it('backs off after a refused sign in, doubling the wait up to five minutes', async () => {
+    const { tokens, fetchStub, clock } = source(() => new Response('{}', { status: 403 }));
+    const attempt = () => tokens.token().catch((e: unknown) => e);
+    const waits = [5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000];
+    let calls = 0;
+    for (const wait of waits) {
+      expect(await attempt()).toBeInstanceOf(KeyAccessDeniedError);
+      calls += 1;
+      expect(fetchStub).toHaveBeenCalledTimes(calls);
+      // Every request in the wait gets the same answer without a call.
+      for (let i = 0; i < 50; i += 1) await attempt();
+      clock.now += wait - 1;
+      expect(await attempt()).toBeInstanceOf(KeyAccessDeniedError);
+      expect(fetchStub).toHaveBeenCalledTimes(calls);
+      clock.now += 2;
+    }
+  });
+
+  it('forgets the backoff after a sign in succeeds', async () => {
+    let ok = false;
+    const { tokens, fetchStub, clock } = source(() =>
+      ok ? granted('fine', 1) : new Response('{}', { status: 503 }),
+    );
+    await expect(tokens.token()).rejects.toBeInstanceOf(KeyProviderUnavailableError);
+    clock.now += 5_001;
+    ok = true;
+    expect(await tokens.token()).toBe('fine');
+    ok = false;
+    clock.now += 1_000;
+    await expect(tokens.token()).rejects.toBeInstanceOf(KeyProviderUnavailableError);
+    clock.now += 5_001;
+    await expect(tokens.token()).rejects.toBeInstanceOf(KeyProviderUnavailableError);
+    expect(fetchStub).toHaveBeenCalledTimes(4);
   });
 
   it('sends the role and secret ids to the login path without following redirects', async () => {
@@ -80,12 +119,13 @@ describe('AppRoleTokenSource', () => {
 
   it('treats an answer without a token as unavailable, and retries on the next call', async () => {
     let first = true;
-    const { tokens } = source(() => {
+    const { tokens, clock } = source(() => {
       if (!first) return granted('later');
       first = false;
       return new Response('{"auth":{}}', { status: 200 });
     });
     await expect(tokens.token()).rejects.toBeInstanceOf(KeyProviderUnavailableError);
+    clock.now += 5_001;
     expect(await tokens.token()).toBe('later');
   });
 });

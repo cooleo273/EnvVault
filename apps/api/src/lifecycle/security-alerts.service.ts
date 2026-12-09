@@ -142,6 +142,12 @@ export class SecurityAlertsService {
     if (detail.count !== undefined && detail.windowMinutes !== undefined) {
       return `${String(detail.count)} events in ${String(detail.windowMinutes)} minutes. This is a signal to look at, not proof of misuse.`;
     }
+    if (input.type === 'encryption.provider_unavailable') {
+      return 'Values in this workspace cannot be read or stored until the key provider answers again. Nothing was read from another key.';
+    }
+    if (input.type === 'encryption.key_access_denied') {
+      return 'The key provider refused access to this workspace key. Values stay unreadable until access is restored.';
+    }
     if (detail.secretKey && detail.daysLeft !== undefined) {
       return `${detail.secretKey}: ${String(detail.daysLeft)} days left.`;
     }

@@ -24,8 +24,11 @@ import { TransitClient, type TransitClientOptions, transitKeyVersion } from './t
 export const OPENBAO_PROVIDER_ID = 'openbao';
 
 export interface OpenBaoProviderOptions extends TransitClientOptions {
-  /** Called when the provider refuses the token, so the next call signs in again. */
-  readonly onTokenRefused?: () => void;
+  /**
+   * Called when the provider refuses the token. Returns whether a new sign in
+   * is worth trying; the call is then repeated once, and never more.
+   */
+  readonly onTokenRefused?: () => boolean;
 }
 
 /**
@@ -40,7 +43,7 @@ export class OpenBaoTransitProvider implements KeyManagementProvider {
   readonly providerId = OPENBAO_PROVIDER_ID;
   readonly #transit: TransitClient;
   readonly #keyId: string;
-  readonly #onTokenRefused: (() => void) | undefined;
+  readonly #onTokenRefused: (() => boolean) | undefined;
   #activeVersion: number | null = null;
 
   constructor(options: OpenBaoProviderOptions) {
@@ -55,8 +58,7 @@ export class OpenBaoTransitProvider implements KeyManagementProvider {
     try {
       return await call();
     } catch (error) {
-      if (!(error instanceof KeyAccessDeniedError) || !this.#onTokenRefused) throw error;
-      this.#onTokenRefused();
+      if (!(error instanceof KeyAccessDeniedError) || !this.#onTokenRefused?.()) throw error;
       return call();
     }
   }

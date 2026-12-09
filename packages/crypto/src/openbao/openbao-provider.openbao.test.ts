@@ -22,6 +22,8 @@ describe.skipIf(!binary)('OpenBao provider with a real OpenBao', () => {
   let secretId: string;
   let source: AppRoleTokenSource;
   let provider: OpenBaoTransitProvider;
+  // Moves the token source's clock, to age a token without waiting.
+  let skew = 0;
   const context = workspaceKekContext({
     workspaceId: randomUUID(),
     keyId: randomUUID(),
@@ -52,15 +54,14 @@ describe.skipIf(!binary)('OpenBao provider with a real OpenBao', () => {
       address: bao.address,
       roleId,
       secretId: () => Promise.resolve(secretId),
+      now: () => Date.now() + skew,
     });
     provider = new OpenBaoTransitProvider({
       address: bao.address,
       mount: 'transit',
       keyName: KEY,
       token: source.token,
-      onTokenRefused: () => {
-        source.forget();
-      },
+      onTokenRefused: () => source.forget(),
     });
   }, 30_000);
 
@@ -135,8 +136,19 @@ describe.skipIf(!binary)('OpenBao provider with a real OpenBao', () => {
     for (const key of [before.dataKey, after.dataKey, old]) key.destroy();
   });
 
+  it('does not sign in again for a token that was refused moments after it was issued', async () => {
+    source.forget();
+    skew += 31_000;
+    source.forget();
+    const token = await source.token();
+    expect((await bao.api('POST', 'auth/token/revoke', { token })).status).toBe(204);
+    await expect(provider.generateDataKey(context)).rejects.toBeInstanceOf(KeyAccessDeniedError);
+    expect(await source.token()).toBe(token);
+  });
+
   it('signs in again when its token was revoked', async () => {
     const token = await source.token();
+    skew += 31_000;
     // The limited token may not revoke itself; an operator does it.
     expect((await bao.api('POST', 'auth/token/revoke', { token })).status).toBe(204);
     const { dataKey, wrapped } = await provider.generateDataKey(context);
@@ -156,18 +168,29 @@ describe.skipIf(!binary)('OpenBao provider with a real OpenBao', () => {
     await expect(provider.generateDataKey(context)).rejects.toBeInstanceOf(
       KeyProviderUnavailableError,
     );
+
+    expect((await bao.api('PUT', 'sys/unseal', { key: bao.unsealKey })).status).toBe(200);
+    (await provider.unwrapDataKey(wrapped, context)).destroy();
   });
 
-  it('reports a revoked secret id as access denied', async () => {
+  it('reports a rejected secret id as access denied, and does not ask again at once', async () => {
+    let asked = 0;
+    const clock = { now: 0 };
     const denied = new AppRoleTokenSource({
       address: bao.address,
       roleId,
-      secretId: () => Promise.resolve('not-the-secret-id'),
+      secretId: () => {
+        asked += 1;
+        return Promise.resolve('not-the-secret-id');
+      },
+      now: () => clock.now,
     });
-    // The instance is sealed by the previous test, so this cannot reach the role.
-    await expect(denied.token()).rejects.toSatisfy(
-      (error) =>
-        error instanceof KeyAccessDeniedError || error instanceof KeyProviderUnavailableError,
-    );
+    for (let i = 0; i < 5; i += 1) {
+      await expect(denied.token()).rejects.toBeInstanceOf(KeyAccessDeniedError);
+    }
+    expect(asked).toBe(1);
+    clock.now += 5_001;
+    await expect(denied.token()).rejects.toBeInstanceOf(KeyAccessDeniedError);
+    expect(asked).toBe(2);
   });
 });

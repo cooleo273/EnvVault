@@ -432,6 +432,8 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   'permissions.rapid_changes': 'Many permission changes',
   'environment.protection_changed': 'Protection changed',
   'integration.repeated_failures': 'Repeated integration refusals',
+  'encryption.provider_unavailable': 'Key provider not answering',
+  'encryption.key_access_denied': 'Key access refused',
 };
 
 function minutes(value: number): string {

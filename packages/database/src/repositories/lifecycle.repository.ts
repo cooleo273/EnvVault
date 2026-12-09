@@ -1633,6 +1633,31 @@ export class SecurityAlertRepository {
     }));
   }
 
+  /** How often each of these audit actions was recorded per workspace since a time. */
+  async auditCountsByWorkspace(input: {
+    actions: readonly string[];
+    since: Date;
+    limit: number;
+  }): Promise<{ workspaceId: string; action: string; count: number; lastAt: Date }[]> {
+    const rows = await this.db.$queryRaw<
+      { workspace_id: string; action: string; count: bigint; last_at: Date }[]
+    >`
+      SELECT e."workspace_id", e."action", count(*) AS count, max(e."occurred_at") AS last_at
+      FROM "audit_events" e
+      WHERE e."occurred_at" >= ${input.since}
+        AND e."action" = ANY(${[...input.actions]}::text[])
+        AND e."workspace_id" IS NOT NULL
+      GROUP BY 1, 2
+      ORDER BY count(*) DESC
+      LIMIT ${input.limit}`;
+    return rows.map((r) => ({
+      workspaceId: r.workspace_id,
+      action: r.action,
+      count: Number(r.count),
+      lastAt: r.last_at,
+    }));
+  }
+
   /** Active members whose workspace role carries a permission. */
   async holdersOf(workspaceId: string, permission: string, limit = 50): Promise<string[]> {
     const rows = await this.db.workspaceMembership.findMany({

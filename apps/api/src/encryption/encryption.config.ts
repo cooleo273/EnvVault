@@ -1,10 +1,40 @@
-import { isCryptoError, type KeyManagementProvider, loadLocalKeyProvider } from '@envvault/crypto';
+import { readFile } from 'node:fs/promises';
+import {
+  AppRoleTokenSource,
+  isCryptoError,
+  KeyAccessDeniedError,
+  type KeyManagementProvider,
+  KeyProviderUnavailableError,
+  loadLocalKeyProvider,
+  MigratingKeyProvider,
+  OpenBaoTransitProvider,
+  WorkspaceKeyProvider,
+} from '@envvault/crypto';
+import type { PrismaClient } from '@envvault/database';
 import type { Env } from '../config/env.js';
+import { DatabaseWorkspaceKeyStore } from './workspace-key.store.js';
 
 /** Encryption state resolved before the Nest application is created. */
 export type EncryptionRuntime =
   | { readonly status: 'disabled' }
-  | { readonly status: 'ready'; readonly provider: KeyManagementProvider };
+  | {
+      readonly status: 'ready';
+      /** What business code encrypts and decrypts with. */
+      readonly provider: KeyManagementProvider;
+      /**
+       * Present when workspace keys sit between the provider that holds the
+       * root key and the data keys.
+       */
+      readonly workspaceKeys?: {
+        /** The provider that holds the platform's root key. Health asks this one. */
+        readonly root: KeyManagementProvider;
+        readonly cache: WorkspaceKeyProvider;
+        /** Gives the key store the application's database client. */
+        attach(db: PrismaClient): void;
+        /** Why the root provider did not pass its check at start, when it did not. */
+        readonly startupProblem: 'KEY_PROVIDER_UNAVAILABLE' | 'KEY_ACCESS_DENIED' | null;
+      };
+    };
 
 export const DISABLED_ENCRYPTION: EncryptionRuntime = Object.freeze({ status: 'disabled' });
 
@@ -21,6 +51,61 @@ export class EncryptionConfigurationError extends Error {
   }
 }
 
+async function loadOpenBao(env: Env): Promise<EncryptionRuntime> {
+  const address = new URL(env.OPENBAO_ADDR ?? '').origin;
+  const secretIdFile = env.OPENBAO_SECRET_ID_FILE ?? '';
+  const tokens = new AppRoleTokenSource({
+    address,
+    mount: env.OPENBAO_APPROLE_MOUNT,
+    roleId: env.OPENBAO_ROLE_ID ?? '',
+    // Read at every sign in, so a rotated secret id needs no restart.
+    secretId: async () => (await readFile(secretIdFile, 'utf8')).trim(),
+    ...(env.OPENBAO_NAMESPACE ? { namespace: env.OPENBAO_NAMESPACE } : {}),
+  });
+  const root = new OpenBaoTransitProvider({
+    address,
+    mount: env.OPENBAO_TRANSIT_MOUNT,
+    keyName: env.OPENBAO_TRANSIT_KEY ?? '',
+    token: tokens.token,
+    onTokenRefused: () => tokens.forget(),
+    ...(env.OPENBAO_NAMESPACE ? { namespace: env.OPENBAO_NAMESPACE } : {}),
+  });
+  const store = new DatabaseWorkspaceKeyStore();
+  const cache = new WorkspaceKeyProvider({
+    store,
+    root: () => Promise.resolve(root),
+    cacheTtlMs: env.ENCRYPTION_KEK_CACHE_TTL_SECONDS * 1_000,
+  });
+  const legacy =
+    env.ENCRYPTION_LEGACY_KEYRING_FILE === undefined
+      ? null
+      : await loadLocalKeyProvider({ file: env.ENCRYPTION_LEGACY_KEYRING_FILE }, env.NODE_ENV, {});
+
+  // A provider that is down or sealed at start does not stop the API: sign in,
+  // metadata and audit need no key, and reads fail closed until it returns.
+  // Anything else wrong with the configuration does stop it.
+  let startupProblem: 'KEY_PROVIDER_UNAVAILABLE' | 'KEY_ACCESS_DENIED' | null = null;
+  try {
+    await root.validateKeyConfiguration();
+  } catch (error) {
+    if (error instanceof KeyProviderUnavailableError) startupProblem = 'KEY_PROVIDER_UNAVAILABLE';
+    else if (error instanceof KeyAccessDeniedError) startupProblem = 'KEY_ACCESS_DENIED';
+    else throw error;
+  }
+  return {
+    status: 'ready',
+    provider: legacy ? new MigratingKeyProvider(cache, [legacy]) : cache,
+    workspaceKeys: {
+      root,
+      cache,
+      attach: (db) => {
+        store.attach(db);
+      },
+      startupProblem,
+    },
+  };
+}
+
 /**
  * Loads and self-tests the configured key provider. Never generates keys:
  * without explicit configuration encryption stays disabled.
@@ -28,6 +113,7 @@ export class EncryptionConfigurationError extends Error {
 export async function loadEncryption(env: Env): Promise<EncryptionRuntime> {
   if (env.ENCRYPTION_PROVIDER === 'none') return DISABLED_ENCRYPTION;
   try {
+    if (env.ENCRYPTION_PROVIDER === 'openbao') return await loadOpenBao(env);
     const provider = await loadLocalKeyProvider(
       env.ENCRYPTION_KEYRING_FILE !== undefined
         ? { file: env.ENCRYPTION_KEYRING_FILE }
