@@ -116,6 +116,13 @@ procedure.
 | `keys:verify [--key-version n]`                                                         | Authenticates stored envelopes without producing values                                                                            |
 | `keys:retire --version n --backup <file> --recovery-key-file <file> --confirm <key id>` | Destroys the material of an unreferenced `decrypt-only` version                                                                    |
 
+**Which database.** Every command that writes to the database (`keys:migrate`,
+`keys:rewrap`, `keys:rotate`, `keys:retire`, `audit:seal`, and `keyring:backup` unless it is
+given `--no-record`) prints the database host first. If that host is not this machine, the
+command refuses before it connects, unless `--database-host <host>` is given and matches the
+configured host exactly. A developer's `.env` can point at a shared database; this stops a
+command typed without thinking from writing there.
+
 **Rewrap.** Each row is unwrapped with its own version, checked against its ciphertext with the
 same context, wrapped under the active version and stored with a compare and set update
 (`id`, old key version and old wrapped key must still match). Only `encrypted_data_key`,
