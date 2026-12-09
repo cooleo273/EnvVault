@@ -63,7 +63,9 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/, dependencies: ['warmup'] },
     {
       name: 'auth-flows',
-      dependencies: ['warmup'],
+      // These specs sign up their own users; they need the setup project only for the
+      // routes it compiles, which a run of a single spec would otherwise skip.
+      dependencies: ['setup'],
       testMatch:
         /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
