@@ -53,6 +53,8 @@ export default defineConfig({
   timeout: 60_000,
   // next dev compiles each route on first visit; allow for it in assertions.
   expect: { timeout: 15_000 },
+  // One folder, one file per page and theme: the names say what changed in a review.
+  snapshotPathTemplate: '{testDir}/__screenshots__/{arg}{ext}',
   use: {
     baseURL: webOrigin,
     trace: 'retain-on-failure',
@@ -70,6 +72,17 @@ export default defineConfig({
         /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle|navigation|every-page)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
+    // Compared with baselines made on the CI runner, so only where asked for (see screenshots.visual.ts).
+    ...(process.env.SCREENSHOTS === '1'
+      ? [
+          {
+            name: 'screenshots',
+            dependencies: ['setup'],
+            testMatch: /screenshots\.visual\.ts/,
+            use: { ...devices['Desktop Chrome'] },
+          },
+        ]
+      : []),
     // Screenshots for a design review, only when asked for (see ui-audit.capture.ts).
     ...(process.env.UI_AUDIT === '1'
       ? [
@@ -119,6 +132,8 @@ export default defineConfig({
         NEON_AUTH_BASE_URL: authBaseUrl,
         AUTH_TRUSTED_ORIGIN: webOrigin,
         RATE_LIMIT_MAX: '10000',
+        // The page sweeps open dozens of pages a minute as one person, far past what anyone does by hand.
+        RATE_LIMIT_USER_MAX: '10000',
         ENCRYPTION_PROVIDER: 'local',
         ENCRYPTION_LOCAL_KEYRING: e2eKeyring,
         VERCEL_API_URL: `http://localhost:${String(VERCEL_STANDIN_PORT)}`,

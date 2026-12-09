@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Started by hand to make new screenshot baselines after an intended change of the design.
+  workflow_dispatch:
+    inputs:
+      update_screenshots:
+        description: Make new screenshot baselines and offer them as an artifact
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -229,7 +236,7 @@ jobs:
   e2e-auth:
     name: Full-stack auth end-to-end (Next.js + API + Postgres)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     needs: verify
     services:
       postgres:
@@ -277,4 +284,88 @@ jobs:
         with:
           name: playwright-auth-report
           path: apps/web/playwright-report
+          retention-days: 7
+
+  screenshots:
+    name: Screenshots of the main pages (both themes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: verify
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          # Disposable CI-only container; not reachable outside the job.
+          POSTGRES_USER: envvault
+          POSTGRES_PASSWORD: ci-disposable-password
+          POSTGRES_DB: envvault_e2e_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U envvault"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgresql://envvault:ci-disposable-password@localhost:5432/envvault_e2e_test?schema=public
+      SCREENSHOTS: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm --filter @envvault/web exec playwright install --with-deps chromium
+
+      - name: Build the API and what the web app imports
+        run: pnpm turbo run build --filter=@envvault/api...
+
+      # Fonts and antialiasing differ between machines, so the baselines are
+      # made here and never on a laptop. Until some are committed, or when the
+      # run was started by hand to replace them, this job makes them and offers
+      # them as an artifact to commit under apps/web/e2e-auth/__screenshots__.
+      - name: Decide between comparing and making baselines
+        id: mode
+        run: |
+          if [ "${{ github.event.inputs.update_screenshots }}" = "true" ] || ! ls apps/web/e2e-auth/__screenshots__/*.png >/dev/null 2>&1; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compare the pages with the committed baselines
+        if: steps.mode.outputs.update == 'false'
+        run: pnpm --filter @envvault/web exec playwright test -c playwright.auth.config.ts --project=screenshots
+
+      - name: Make baselines
+        if: steps.mode.outputs.update == 'true'
+        run: pnpm --filter @envvault/web exec playwright test -c playwright.auth.config.ts --project=screenshots --update-snapshots
+
+      - name: Offer the baselines
+        if: steps.mode.outputs.update == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-baselines
+          path: apps/web/e2e-auth/__screenshots__
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Say what to do with them
+        if: steps.mode.outputs.update == 'true'
+        run: echo "::notice title=Screenshot baselines::Nothing was compared in this run. Download the screenshot-baselines artifact, look at the pictures, and commit them under apps/web/e2e-auth/__screenshots__."
+
+      - name: Upload the differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-differences
+          path: apps/web/test-results
           retention-days: 7
