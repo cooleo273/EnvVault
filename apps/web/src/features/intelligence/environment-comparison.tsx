@@ -362,7 +362,12 @@ export function EnvironmentComparison({
               }}
               className="sm:max-w-xs"
             />
-            <div className="flex rounded-md border" role="group" aria-label="Show">
+            <div
+              // Five filters with two environment names do not fit a phone: the group scrolls, the page does not.
+              className="flex max-w-full overflow-x-auto rounded-md border"
+              role="group"
+              aria-label="Show"
+            >
               {(
                 [
                   ['all', 'All'],
