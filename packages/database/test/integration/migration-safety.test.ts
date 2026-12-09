@@ -958,8 +958,10 @@ describe(`migrations ${ROTATION_KIND} and ${LIFECYCLE}`, { timeout: 180_000 }, (
       (await client.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${table}`))[0]?.n,
     );
 
-  it('are the last two migrations, in this order', () => {
-    expect(ALL.slice(-2)).toEqual([ROTATION_KIND, LIFECYCLE]);
+  it('run one directly after the other, the enum value first', () => {
+    const at = ALL.indexOf(ROTATION_KIND);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(ALL[at + 1]).toBe(LIFECYCLE);
   });
 
   it('keep every Phase 6 row and give the old reminder no automation and no invented expiry', async () => {
@@ -1042,5 +1044,123 @@ describe(`migrations ${ROTATION_KIND} and ${LIFECYCLE}`, { timeout: 180_000 }, (
     deploy(through);
     expect(await count(client, 'credential_rotations')).toBe(0);
     expect((await policies(client))[0]).toMatchObject({ auto_rotate: false, mode: 'MANUAL' });
+  });
+});
+
+const WORKSPACE_KEYS = '20261209090000_workspace_keys';
+const WORKSPACE_KEYS_ROLLBACK = join(
+  PACKAGE_DIR,
+  'prisma',
+  'rollbacks',
+  `${WORKSPACE_KEYS}.down.sql`,
+);
+const KEK_ROW = '0190e000-0000-7000-8000-0000000000b1';
+
+describe(`migration ${WORKSPACE_KEYS}`, { timeout: 180_000 }, () => {
+  const phase6 = ALL.slice(0, ALL.indexOf(ROTATION_KIND));
+  const before = ALL.slice(0, ALL.indexOf(WORKSPACE_KEYS));
+  const through = [...before, WORKSPACE_KEYS];
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  /** A database on the Phase 7 schema holding a secret wrapped by the local keyring. */
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(phase6);
+    db = createPrismaClient({ connectionString: url });
+    await loadPhase6Data(db);
+    deploy(before);
+    return db;
+  }
+
+  const keys = (client: PrismaClient) =>
+    client.$queryRawUnsafe<Record<string, unknown>[]>(
+      `SELECT * FROM encryption_keys ORDER BY version`,
+    );
+  const run = (file: string) =>
+    execSync(
+      `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(file)}`,
+      { stdio: 'pipe' },
+    );
+  const addWorkspaceKey = (client: PrismaClient) =>
+    client.$executeRawUnsafe(
+      `INSERT INTO encryption_keys (id, workspace_id, version, kms_provider, kms_key_ref, status, updated_at, key_version, wrapped_key, root_provider, root_key_ref, root_key_version)
+       VALUES ('${KEK_ROW}', '${SIX.workspace}', 2, 'kek', '${KEK_ROW}', 'DECRYPT_ONLY', now(), 1, decode('${'33'.repeat(64)}', 'hex'), 'openbao', 'transit/envvault', 1)`,
+    );
+
+  it('leaves existing keys and everything they protect as they were', async () => {
+    const client = await fresh();
+    const [keyBefore] = await keys(client);
+    const versionBefore = await client.$queryRawUnsafe<Record<string, unknown>[]>(
+      `SELECT * FROM secret_versions`,
+    );
+    deploy(through);
+    const [keyAfter] = await keys(client);
+    expect(keyAfter).toMatchObject({
+      ...keyBefore,
+      key_version: null,
+      wrapped_key: null,
+      root_provider: null,
+      root_key_ref: null,
+      root_key_version: null,
+      previous_wrapped_key: null,
+      verified_at: null,
+    });
+    expect(
+      await client.$queryRawUnsafe<Record<string, unknown>[]>(`SELECT * FROM secret_versions`),
+    ).toEqual(versionBefore);
+    // The old kind of key still takes rows; a workspace key now can too.
+    await client.$executeRawUnsafe(
+      `UPDATE encryption_keys SET status = 'DECRYPT_ONLY' WHERE id = '${SIX.key}'`,
+    );
+    await addWorkspaceKey(client);
+    expect(await keys(client)).toHaveLength(2);
+  });
+
+  it('is atomic: a failure late in the script changes nothing', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    const original = readFileSync(join(MIGRATIONS_DIR, WORKSPACE_KEYS, 'migration.sql'), 'utf8');
+    const failing = original.replace(/COMMIT;\s*$/, 'SELECT 1 / 0;\nCOMMIT;\n');
+    expect(failing).not.toBe(original);
+    expect(() => {
+      deploy(through, { name: WORKSPACE_KEYS, sql: failing });
+    }).toThrow();
+    expect(await columnsOf(client)).toEqual(schema);
+    expect(await keys(client)).toHaveLength(1);
+  });
+
+  it('has a rollback script that refuses while a workspace key is in use', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    deploy(through);
+    await addWorkspaceKey(client);
+    // Point the stored version at the workspace key, as a rewrap would.
+    await client.$executeRawUnsafe(
+      `UPDATE secret_versions SET encryption_key_id = '${KEK_ROW}' WHERE id = '${SIX.version}'`,
+    );
+    expect(() => run(WORKSPACE_KEYS_ROLLBACK)).toThrow(/still in use/);
+    expect(await keys(client)).toHaveLength(2);
+
+    await client.$executeRawUnsafe(
+      `UPDATE secret_versions SET encryption_key_id = '${SIX.key}' WHERE id = '${SIX.version}'`,
+    );
+    run(WORKSPACE_KEYS_ROLLBACK);
+    expect(await columnsOf(client)).toEqual(schema);
+    expect((await keys(client)).map((k) => k.id)).toEqual([SIX.key]);
+
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name = '${WORKSPACE_KEYS}'`,
+    );
+    deploy(through);
+    await addWorkspaceKey(client);
+    expect(await keys(client)).toHaveLength(2);
   });
 });

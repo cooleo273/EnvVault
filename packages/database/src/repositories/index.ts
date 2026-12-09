@@ -39,7 +39,11 @@ import { TemplateRepository } from './template.repository.js';
 import { RoleRepository } from './role.repository.js';
 import { SnapshotRepository, ValidationRuleRepository } from './intelligence.repository.js';
 import { SecretBulkRepository } from './secret-bulk.repository.js';
-import { EncryptionKeyRepository, SecretRepository } from './secret.repository.js';
+import {
+  EncryptionKeyRepository,
+  SecretRepository,
+  WorkspaceKeyRepository,
+} from './secret.repository.js';
 import { UserRepository } from './user.repository.js';
 import { WorkspaceRepository } from './workspace.repository.js';
 
@@ -168,6 +172,9 @@ export {
   type SecretSort,
   type SecretVersionRecord,
   type StoredSecretVersion,
+  WORKSPACE_KEY_PROVIDER,
+  WorkspaceKeyRepository,
+  type WorkspaceKeyRecord,
 } from './secret.repository.js';
 export {
   SecretBulkRepository,
@@ -302,6 +309,7 @@ export function createRepositories(db: DbClient) {
     environments: new EnvironmentRepository(db),
     idempotency: new IdempotencyRepository(db),
     encryptionKeys: new EncryptionKeyRepository(db),
+    workspaceKeys: new WorkspaceKeyRepository(db),
     keyMaintenance: new KeyMaintenanceRepository(db),
     maintenanceJobs: new MaintenanceJobRepository(db),
     retention: new RetentionRepository(db),

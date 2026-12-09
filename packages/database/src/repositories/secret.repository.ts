@@ -644,3 +644,139 @@ export class EncryptionKeyRepository {
     });
   }
 }
+
+/** Provider id of a workspace key row. Its wrapping names the root provider that holds it. */
+export const WORKSPACE_KEY_PROVIDER = 'kek';
+
+/** One version of a workspace's key, as stored: wrapped by a root provider. */
+export interface WorkspaceKeyRecord {
+  workspaceId: string;
+  /** The row id, which is also what envelopes name as their key id. */
+  keyId: string;
+  keyVersion: number;
+  wrappedKey: Uint8Array;
+  rootProvider: string;
+  rootKeyRef: string;
+  rootKeyVersion: number;
+}
+
+const workspaceKeySelect = {
+  id: true,
+  workspaceId: true,
+  keyVersion: true,
+  wrappedKey: true,
+  rootProvider: true,
+  rootKeyRef: true,
+  rootKeyVersion: true,
+} as const;
+
+type WorkspaceKeyRow = {
+  [K in keyof typeof workspaceKeySelect]: K extends 'id' | 'workspaceId'
+    ? string
+    : K extends 'wrappedKey'
+      ? Uint8Array | null
+      : K extends 'keyVersion' | 'rootKeyVersion'
+        ? number | null
+        : string | null;
+};
+
+function toWorkspaceKey(row: WorkspaceKeyRow | null): WorkspaceKeyRecord | null {
+  if (!row) return null;
+  if (
+    row.keyVersion === null ||
+    row.wrappedKey === null ||
+    row.rootProvider === null ||
+    row.rootKeyRef === null ||
+    row.rootKeyVersion === null
+  ) {
+    return null;
+  }
+  return {
+    workspaceId: row.workspaceId,
+    keyId: row.id,
+    keyVersion: row.keyVersion,
+    wrappedKey: row.wrappedKey,
+    rootProvider: row.rootProvider,
+    rootKeyRef: row.rootKeyRef,
+    rootKeyVersion: row.rootKeyVersion,
+  };
+}
+
+/** Wrapped workspace keys. No method here ever sees a key in clear. */
+export class WorkspaceKeyRepository {
+  constructor(private readonly db: DbClient) {}
+
+  /** The newest version that is not retired: the one that wraps new data keys. */
+  async active(workspaceId: string): Promise<WorkspaceKeyRecord | null> {
+    return toWorkspaceKey(
+      await this.db.encryptionKey.findFirst({
+        where: { workspaceId, kmsProvider: WORKSPACE_KEY_PROVIDER, status: { not: 'RETIRED' } },
+        orderBy: { keyVersion: 'desc' },
+        select: workspaceKeySelect,
+      }),
+    );
+  }
+
+  /** Null for another workspace's key, however well formed the id. */
+  async find(reference: {
+    workspaceId: string;
+    keyId: string;
+    keyVersion: number;
+  }): Promise<WorkspaceKeyRecord | null> {
+    return toWorkspaceKey(
+      await this.db.encryptionKey.findFirst({
+        where: {
+          id: reference.keyId,
+          workspaceId: reference.workspaceId,
+          keyVersion: reference.keyVersion,
+          kmsProvider: WORKSPACE_KEY_PROVIDER,
+          status: { not: 'RETIRED' },
+        },
+        select: workspaceKeySelect,
+      }),
+    );
+  }
+
+  /**
+   * Stores `key` as the workspace's active key if its newest version is still
+   * `replaces` (null: it has none), and returns the key that is active after
+   * the call. Run in a transaction: the advisory lock it takes is the one
+   * `EncryptionKeyRepository.ensureActive` uses, so the two never interleave.
+   */
+  async activate(key: WorkspaceKeyRecord, replaces: number | null): Promise<WorkspaceKeyRecord> {
+    await this.db.$queryRaw`
+      SELECT 1 AS "locked" FROM (
+        SELECT pg_advisory_xact_lock(hashtextextended(${`encryption-keys:${key.workspaceId}`}, 0))
+      ) AS "lock"`;
+    const current = await this.active(key.workspaceId);
+    if ((current?.keyVersion ?? null) !== replaces) {
+      if (!current) throw new Error('No workspace key to replace');
+      return current;
+    }
+    await this.db.encryptionKey.updateMany({
+      where: { workspaceId: key.workspaceId, status: 'ACTIVE' },
+      data: { status: 'DECRYPT_ONLY' },
+    });
+    const latest = await this.db.encryptionKey.aggregate({
+      where: { workspaceId: key.workspaceId },
+      _max: { version: true },
+    });
+    await this.db.encryptionKey.create({
+      data: {
+        id: key.keyId,
+        workspaceId: key.workspaceId,
+        version: (latest._max.version ?? 0) + 1,
+        kmsProvider: WORKSPACE_KEY_PROVIDER,
+        kmsKeyRef: key.keyId,
+        status: 'ACTIVE',
+        keyVersion: key.keyVersion,
+        wrappedKey: Buffer.from(key.wrappedKey),
+        rootProvider: key.rootProvider,
+        rootKeyRef: key.rootKeyRef,
+        rootKeyVersion: key.rootKeyVersion,
+        verifiedAt: new Date(),
+      },
+    });
+    return key;
+  }
+}
