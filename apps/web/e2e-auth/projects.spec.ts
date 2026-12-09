@@ -70,7 +70,7 @@ test.describe('projects and environments', () => {
     await expect(page.getByText('qa', { exact: true }).first()).toBeVisible();
 
     // Switch environments with the selector.
-    await page.getByRole('button', { name: /Switch environment/ }).click();
+    await page.getByRole('button', { name: /switch environment$/ }).click();
     await page.getByRole('menuitem', { name: /Production/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Production' })).toBeVisible();
     await expect(page.getByText('Protected', { exact: true }).first()).toBeVisible();
@@ -112,10 +112,10 @@ test.describe('projects and environments', () => {
     const { workspaceId } = shared();
     const unique = `Findme ${randomUUID().slice(0, 6)}`;
     await createProject(page, unique);
-    await page.getByRole('button', { name: `Add ${unique} to favorites` }).click();
-    await expect(
-      page.getByRole('button', { name: `Remove ${unique} from favorites` }),
-    ).toBeVisible();
+    const favorite = page.getByRole('button', { name: `Favorite ${unique}` });
+    await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await favorite.click();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
 
     await page.goto(`/workspaces/${workspaceId}/projects`);
     await expect(page.getByRole('region', { name: 'Recently opened' })).toContainText(unique);

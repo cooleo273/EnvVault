@@ -68,9 +68,7 @@ describe('WorkspaceSwitcher', () => {
   it('states clearly when the user has no workspaces and offers creation', async () => {
     const user = userEvent.setup();
     render(<WorkspaceSwitcher />);
-    await user.click(
-      screen.getByRole('button', { name: /Switch workspace \(current: No workspace\)/ }),
-    );
+    await user.click(screen.getByRole('button', { name: 'No workspace, switch workspace' }));
     expect(await screen.findByText(/don’t belong to any workspace yet/)).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /Create workspace/ })).toHaveAttribute(
       'href',
@@ -81,13 +79,15 @@ describe('WorkspaceSwitcher', () => {
   it('never claims "No workspace" when the list failed to load or while inside one', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<WorkspaceSwitcher unavailable currentWorkspaceId="w1" />);
-    await user.click(screen.getByRole('button', { name: /current: Workspaces/ }));
+    await user.click(screen.getByRole('button', { name: 'Workspaces, switch workspace' }));
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
     expect(screen.queryByText(/don’t belong to any workspace/)).not.toBeInTheDocument();
     unmount();
 
     render(<WorkspaceSwitcher workspaces={[]} currentWorkspaceId="w-archived" />);
-    expect(screen.getByRole('button', { name: /current: Workspaces/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Workspaces, switch workspace' }),
+    ).toBeInTheDocument();
   });
 
   it('lists provided workspaces and reports selection', async () => {
@@ -103,7 +103,7 @@ describe('WorkspaceSwitcher', () => {
         onSelect={onSelect}
       />,
     );
-    await user.click(screen.getByRole('button', { name: /current: Acme/ }));
+    await user.click(screen.getByRole('button', { name: /^Acme.*, switch workspace$/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Globex' }));
     expect(onSelect).toHaveBeenCalledWith('w2');
   });

@@ -51,12 +51,10 @@ test('navigation: sidebar position, breadcrumb switcher and search by name', asy
     new URL(projectUrl).pathname,
   );
   await page.goto(`${developmentUrl}/readiness`);
-  await breadcrumb
-    .getByRole('button', { name: 'Switch environment (current: Development)' })
-    .click();
+  await breadcrumb.getByRole('button', { name: 'Development, switch environment' }).click();
   await page.getByRole('menuitem', { name: /^Staging/ }).click();
   await expect(
-    breadcrumb.getByRole('button', { name: 'Switch environment (current: Staging)' }),
+    breadcrumb.getByRole('button', { name: 'Staging, switch environment' }),
   ).toBeVisible();
   // Switching keeps the reader on the same view of the other environment.
   await expect(page).toHaveURL(/\/environments\/[0-9a-f-]{36}\/readiness$/);

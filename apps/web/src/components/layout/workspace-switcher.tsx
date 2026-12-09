@@ -44,7 +44,8 @@ export function WorkspaceSwitcher({
           variant="ghost"
           size="sm"
           className="max-w-32 justify-start px-2 text-foreground sm:max-w-56"
-          aria-label={`Switch workspace (current: ${label})`}
+          // Starts with the visible text, so speaking what is on screen activates it.
+          aria-label={`${label}, switch workspace`}
         >
           <span className="grid size-5 shrink-0 place-items-center rounded-sm border bg-surface text-muted-foreground">
             <Building2 aria-hidden="true" className="size-3" />

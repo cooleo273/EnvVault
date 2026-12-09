@@ -42,7 +42,7 @@ test.describe('workspaces (live, authorized by the API)', () => {
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 
     // Switch back through the header switcher; the choice is remembered server-side.
-    await page.getByRole('button', { name: /Switch workspace/ }).click();
+    await page.getByRole('button', { name: /switch workspace$/ }).click();
     await page.getByRole('menuitem', { name: 'Shared Workspace' }).click();
     await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceId}$`));
     await page.goto('/dashboard');

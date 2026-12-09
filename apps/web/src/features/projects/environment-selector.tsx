@@ -39,7 +39,8 @@ export function EnvironmentSelector({
         <Button
           variant="outline"
           size="sm"
-          aria-label={`Switch environment (current: ${current?.name ?? 'none'})`}
+          // Starts with the visible text, so speaking what is on screen activates it.
+          aria-label={`${current?.name ?? 'Environment'}, switch environment`}
         >
           <span
             aria-hidden="true"

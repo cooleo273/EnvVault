@@ -26,7 +26,8 @@ export function FavoriteToggle({
       size="sm"
       disabled={pending}
       aria-pressed={favorite}
-      aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
+      // The visible word leads the name, and the pressed state says whether it is on.
+      aria-label={`Favorite ${name}`}
       onClick={() => {
         const next = !favorite;
         setFavorite(next);
@@ -40,7 +41,7 @@ export function FavoriteToggle({
       }}
     >
       <Star aria-hidden="true" className={cn(favorite && 'fill-favorite text-favorite')} />
-      <span className="hidden sm:inline">{favorite ? 'Favorited' : 'Favorite'}</span>
+      <span className="hidden sm:inline">Favorite</span>
     </Button>
   );
 }

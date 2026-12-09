@@ -33,9 +33,7 @@ function FavoriteButton({
       className="size-7"
       disabled={pending}
       aria-pressed={favorite}
-      aria-label={
-        favorite ? `Remove ${project.name} from favorites` : `Add ${project.name} to favorites`
-      }
+      aria-label={`Favorite ${project.name}`}
       onClick={(event) => {
         event.preventDefault();
         const next = !favorite;
