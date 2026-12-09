@@ -282,6 +282,7 @@ export const ALERT_TYPES = [
   'integration.repeated_failures',
   'encryption.provider_unavailable',
   'encryption.key_access_denied',
+  'encryption.key_change_pending',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
@@ -432,7 +433,18 @@ export const ENCRYPTION_ALERTS = {
     severity: 'CRITICAL',
     title: 'The key provider refused access to the workspace key',
   },
+  /** A key change that nobody else could decide is waiting out its delay. */
+  pending: {
+    type: 'encryption.key_change_pending',
+    action: 'change_request.delay_started',
+    threshold: 1,
+    severity: 'CRITICAL',
+    title: 'A change of the workspace key will run after a delay unless it is cancelled',
+  },
 } as const;
+
+/** Who is told about alerts on the workspace key: the people who can change it. */
+export const ENCRYPTION_ALERT_PERMISSION = 'workspace_key:manage';
 
 export const DETECTION_RULE_LIMITS = {
   minWindowMinutes: 1,

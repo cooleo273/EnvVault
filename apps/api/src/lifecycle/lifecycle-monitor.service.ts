@@ -228,17 +228,18 @@ export class LifecycleMonitor {
    * trail, so every API instance sees the same total.
    */
   async encryptionAlerts(now: Date): Promise<number> {
-    const { windowMinutes, unavailable, denied } = ENCRYPTION_ALERTS;
+    const { windowMinutes, unavailable, denied, pending } = ENCRYPTION_ALERTS;
+    const alerts = [unavailable, denied, pending];
     let raised = 0;
     try {
       const counts = await this.repos.securityAlerts.auditCountsByWorkspace({
-        actions: [unavailable.action, denied.action],
+        actions: alerts.map((a) => a.action),
         since: new Date(now.getTime() - windowMinutes * 60_000),
         limit: GROUPS_PER_RULE,
       });
       for (const row of counts) {
-        const alert = row.action === denied.action ? denied : unavailable;
-        if (row.count < alert.threshold) continue;
+        const alert = alerts.find((a) => a.action === row.action);
+        if (!alert || row.count < alert.threshold) continue;
         const id = await this.alerts.raise({
           workspaceId: row.workspaceId,
           type: alert.type,

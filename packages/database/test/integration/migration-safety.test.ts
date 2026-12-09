@@ -1238,3 +1238,107 @@ describe(`migration ${REWRAPPABLE}`, { timeout: 180_000 }, () => {
     await expect(rewrap(client)).resolves.toBe(1);
   });
 });
+
+const WORKSPACE_KIND = '20261209110000_workspace_key_change_kind';
+const WORKSPACE_REQUESTS = '20261209110100_workspace_change_requests';
+const WORKSPACE_REQUESTS_ROLLBACK = join(
+  PACKAGE_DIR,
+  'prisma',
+  'rollbacks',
+  `${WORKSPACE_REQUESTS}.down.sql`,
+);
+
+describe(`migrations ${WORKSPACE_KIND} and ${WORKSPACE_REQUESTS}`, { timeout: 180_000 }, () => {
+  const phase6 = ALL.slice(0, ALL.indexOf(ROTATION_KIND));
+  const before = ALL.slice(0, ALL.indexOf(WORKSPACE_KIND));
+  const through = [...before, WORKSPACE_KIND, WORKSPACE_REQUESTS];
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  /** The schema before these two migrations, holding an open request about an environment. */
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(phase6);
+    db = createPrismaClient({ connectionString: url });
+    await loadPhase6Data(db);
+    deploy(before);
+    return db;
+  }
+
+  const requests = (client: PrismaClient) =>
+    client.$queryRawUnsafe<Record<string, unknown>[]>(`SELECT * FROM change_requests ORDER BY id`);
+  const addWorkspaceRequest = (client: PrismaClient) =>
+    client.$executeRawUnsafe(
+      `INSERT INTO change_requests (id, workspace_id, title, kind, status, required_approvals, requested_by_id, updated_at)
+       VALUES (gen_random_uuid(), '${SIX.workspace}', 'Change the workspace key', 'WORKSPACE_KEY_CHANGE', 'PENDING_REVIEW', 1, '${SIX.user}', now())`,
+    );
+
+  it('run one directly after the other, the enum value first', () => {
+    const at = ALL.indexOf(WORKSPACE_KIND);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(ALL[at + 1]).toBe(WORKSPACE_REQUESTS);
+  });
+
+  it('leave every existing request with its project and environment', async () => {
+    const client = await fresh();
+    const [stored] = await requests(client);
+    deploy(through);
+    const [after] = await requests(client);
+    expect(after).toMatchObject({ ...stored, execute_after: null });
+    expect(after?.project_id).toBe(SIX.project);
+    expect(after?.environment_id).toBe(SIX.environment);
+    // An existing kind still cannot lose them.
+    await expect(
+      client.$executeRawUnsafe(
+        `UPDATE change_requests SET title = 'x', environment_id = NULL WHERE id = '${SIX.request}'`,
+      ),
+    ).rejects.toThrow();
+    await expect(addWorkspaceRequest(client)).resolves.toBe(1);
+  });
+
+  it('is atomic: a failure late in the script changes nothing', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    const original = readFileSync(
+      join(MIGRATIONS_DIR, WORKSPACE_REQUESTS, 'migration.sql'),
+      'utf8',
+    );
+    const failing = original.replace(/COMMIT;\s*$/, 'SELECT 1 / 0;\nCOMMIT;\n');
+    expect(failing).not.toBe(original);
+    expect(() => {
+      deploy(through, { name: WORKSPACE_REQUESTS, sql: failing });
+    }).toThrow();
+    expect(await columnsOf(client)).toEqual(schema);
+  });
+
+  it('has a rollback script that refuses while a workspace request exists', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    deploy(through);
+    await addWorkspaceRequest(client);
+    const run = () =>
+      execSync(
+        `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(WORKSPACE_REQUESTS_ROLLBACK)}`,
+        { stdio: 'pipe' },
+      );
+    expect(run).toThrow(/Workspace change requests exist/);
+    await client.$executeRawUnsafe(
+      `DELETE FROM change_requests WHERE kind = 'WORKSPACE_KEY_CHANGE'`,
+    );
+    run();
+    expect(await columnsOf(client)).toEqual(schema);
+    expect(await requests(client)).toHaveLength(1);
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name IN ('${WORKSPACE_KIND}', '${WORKSPACE_REQUESTS}')`,
+    );
+    deploy(through);
+    await expect(addWorkspaceRequest(client)).resolves.toBe(1);
+  });
+});

@@ -128,3 +128,22 @@ same transaction and the request becomes `APPLIED`, which for this kind means ap
 released. `apply` is refused. The request's `rotation.rotationId` names the rotation it
 releases, and is `null` for every other kind. Rejecting, cancelling or expiring the request cancels the
 rotation. See [credential rotation](../security/credential-rotation.md#9-approval).
+
+## Workspace key changes
+
+A change of the key that protects a workspace is a change request of kind
+`WORKSPACE_KEY_CHANGE`. It belongs to the workspace, so it has no project, no environment and
+no items, and it is read and decided under `/workspaces/:workspaceId/change-requests`.
+
+1. Proposing takes `workspace_key:manage` and a recent password confirmation. One may be open
+   per workspace.
+2. One approval by another holder of `workspace_key:manage` is required. The proposer's own
+   decision is refused, as for every other kind.
+3. When nobody else holds that permission, the server puts the request in delay mode: it
+   waits 24 hours, every holder is alerted at once and reminded within the last hour, and
+   it can be cancelled at any time. Someone who gains the permission meanwhile can approve
+   early or reject.
+4. Approval changes nothing by itself. A worker carries the change out and marks the request
+   `APPLIED` in the transaction that writes it.
+
+See [design/key-management.md](../design/key-management.md), section 9.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   CHANGE_REQUEST_KINDS,
+  WORKSPACE_REQUEST_KIND,
   CHANGE_REQUEST_STATUSES,
   SECRET_CHANGE_OPERATIONS,
 } from '../domain/change-request.js';
@@ -73,6 +74,10 @@ export const COLLABORATION_ERROR_CODES = {
   /** Anonymous links need an explicit confirmation of what they are. */
   SHARE_CONFIRMATION_REQUIRED: 'SHARE_CONFIRMATION_REQUIRED',
   SHARE_AUTHENTICATION_REQUIRED: 'SHARE_AUTHENTICATION_REQUIRED',
+  /** This deployment offers no other key provider to change to, or the proposal names the current one. */
+  KEY_CHANGE_NOT_AVAILABLE: 'KEY_CHANGE_NOT_AVAILABLE',
+  /** The workspace already has a key change waiting or running. */
+  KEY_CHANGE_IN_PROGRESS: 'KEY_CHANGE_IN_PROGRESS',
 } as const;
 
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
@@ -402,10 +407,92 @@ export type ListChangeRequestsQuery = z.input<typeof listChangeRequestsQuerySche
 export const changeRequestListSchema = paginatedSchema(changeRequestSummarySchema);
 export type ChangeRequestList = z.infer<typeof changeRequestListSchema>;
 
+/* ------------------------------------------------------ workspace requests */
+
+export const WORKSPACE_KEY_PROVIDERS = ['PLATFORM', 'VAULT_TRANSIT'] as const;
+export const workspaceKeyProviderSchema = z.enum(WORKSPACE_KEY_PROVIDERS);
+export type WorkspaceKeyProvider = z.infer<typeof workspaceKeyProviderSchema>;
+
+/**
+ * A proposed change of the key that protects a workspace. `settings` are
+ * checked by the provider they are for; a credential in them is stored
+ * encrypted and never returned.
+ */
+export const createWorkspaceKeyChangeInputSchema = z
+  .object({
+    provider: workspaceKeyProviderSchema,
+    settings: z.record(z.string(), z.unknown()).default({}),
+    reason: z.string().trim().min(1, 'Say why the key changes').max(500),
+  })
+  .strict();
+export type CreateWorkspaceKeyChangeInput = z.input<typeof createWorkspaceKeyChangeInputSchema>;
+
+/**
+ * A change request that belongs to the workspace itself. It has no project,
+ * no environment and no items; `project` and `environment` are present and
+ * null, so code that narrows on `kind` gets the right shape.
+ */
+export const workspaceChangeRequestSchema = z.object({
+  id: z.uuid(),
+  kind: z.literal(WORKSPACE_REQUEST_KIND),
+  status: changeRequestStatusSchema,
+  title: z.string(),
+  description: z.string().nullable(),
+  revision: z.number().int(),
+  proposalDigest: digest,
+  workspaceId: z.uuid(),
+  project: z.null(),
+  environment: z.null(),
+  requestedBy: userRef,
+  requiredApprovals: z.number().int(),
+  approvals: z.number().int(),
+  /** What is proposed: a provider and settings that are not secret. Never a credential. */
+  keyChange: z.object({
+    provider: workspaceKeyProviderSchema,
+    settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  }),
+  /**
+   * Set when nobody else could decide: the change runs at this time unless
+   * it is cancelled, or someone who gained the permission decides first.
+   */
+  executeAfter: timestamp.nullable(),
+  decisions: z.array(changeDecisionSchema),
+  appliedBy: userRef.nullable(),
+  outcome: z.object({ code: z.string().nullable(), message: z.string().nullable() }).nullable(),
+  expiresAt: timestamp.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  submittedAt: timestamp.nullable(),
+  appliedAt: timestamp.nullable(),
+  closedAt: timestamp.nullable(),
+  viewer: z.object({
+    isRequester: z.boolean(),
+    hasDecided: z.boolean(),
+    canReview: z.boolean(),
+    canCancel: z.boolean(),
+  }),
+});
+export type WorkspaceChangeRequest = z.infer<typeof workspaceChangeRequestSchema>;
+
+export const workspaceChangeRequestListSchema = paginatedSchema(workspaceChangeRequestSchema);
+export type WorkspaceChangeRequestList = z.infer<typeof workspaceChangeRequestListSchema>;
+
+/**
+ * Any change request, told apart by `kind`. The four kinds about an
+ * environment keep `project` and `environment` required, exactly as
+ * {@link changeRequestSchema} always had them; only the workspace kind has
+ * them null.
+ */
+export const anyChangeRequestSchema = z.discriminatedUnion('kind', [
+  changeRequestSchema,
+  workspaceChangeRequestSchema,
+]);
+export type AnyChangeRequest = z.infer<typeof anyChangeRequestSchema>;
+
 /* -------------------------------------------------------------------- inbox */
 
-/** One row of the workspace inbox: a change request or an integration approval. */
-export const approvalInboxItemSchema = z.object({
+/** One row of the workspace inbox about an environment: a change request or an integration approval. */
+const environmentInboxItemSchema = z.object({
   source: z.enum(['change_request', 'integration']),
   id: z.uuid(),
   title: z.string(),
@@ -423,6 +510,19 @@ export const approvalInboxItemSchema = z.object({
   link: z.string(),
   viewer: z.object({ isRequester: z.boolean(), canReview: z.boolean() }),
 });
+
+/** A request about the workspace itself in the inbox: no project and no environment. */
+const workspaceInboxItemSchema = environmentInboxItemSchema.extend({
+  source: z.literal('workspace_request'),
+  project: z.null(),
+  environment: z.null(),
+});
+
+/** One row of the workspace inbox, told apart by `source`. */
+export const approvalInboxItemSchema = z.discriminatedUnion('source', [
+  environmentInboxItemSchema,
+  workspaceInboxItemSchema,
+]);
 export type ApprovalInboxItem = z.infer<typeof approvalInboxItemSchema>;
 
 export const approvalInboxQuerySchema = paginationQuerySchema.extend({

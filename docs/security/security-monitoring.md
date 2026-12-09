@@ -20,25 +20,26 @@ to read.
 
 ## 2. Alert types
 
-| Type                              | Kind   | Raised when                                                                          |
-| --------------------------------- | ------ | ------------------------------------------------------------------------------------ |
-| `credential.expiring`             | EVENT  | A warning threshold before a recorded expiry is reached                              |
-| `credential.expired`              | EVENT  | A recorded expiry passed                                                             |
-| `rotation.failed`                 | EVENT  | A rotation failed, or a scheduled one could not start                                |
-| `rotation.validation_failed`      | EVENT  | A replacement was rejected by its provider                                           |
-| `rotation.revocation_failed`      | EVENT  | The previous credential could not be revoked                                         |
-| `rotation.sync_incomplete`        | EVENT  | A rotated value did not reach every listed target                                    |
-| `rotation.needs_attention`        | EVENT  | The provider's state is unknown after a rotation step                                |
-| `access.excessive_reveals`        | SIGNAL | Many values revealed by one person in one environment                                |
-| `access.repeated_denials`         | SIGNAL | Many refused requests by one person                                                  |
-| `access.large_exports`            | SIGNAL | Repeated exports of one environment by one person                                    |
-| `auth.repeated_failures`          | SIGNAL | Repeated failed password confirmations or rate limit hits                            |
-| `machine.token_failures`          | SIGNAL | Repeated failures of one machine identity                                            |
-| `permissions.rapid_changes`       | SIGNAL | Many role, membership or grant changes by one person                                 |
-| `environment.protection_changed`  | SIGNAL | Protection of an environment was removed or changed                                  |
-| `integration.repeated_failures`   | SIGNAL | Repeated refused or recovered synchronisations                                       |
-| `encryption.provider_unavailable` | EVENT  | The key provider did not answer 3 reads or writes of a workspace in 5 minutes (HIGH) |
-| `encryption.key_access_denied`    | EVENT  | The key provider refused access to a workspace key (CRITICAL, on the first refusal)  |
+| Type                              | Kind   | Raised when                                                                            |
+| --------------------------------- | ------ | -------------------------------------------------------------------------------------- |
+| `credential.expiring`             | EVENT  | A warning threshold before a recorded expiry is reached                                |
+| `credential.expired`              | EVENT  | A recorded expiry passed                                                               |
+| `rotation.failed`                 | EVENT  | A rotation failed, or a scheduled one could not start                                  |
+| `rotation.validation_failed`      | EVENT  | A replacement was rejected by its provider                                             |
+| `rotation.revocation_failed`      | EVENT  | The previous credential could not be revoked                                           |
+| `rotation.sync_incomplete`        | EVENT  | A rotated value did not reach every listed target                                      |
+| `rotation.needs_attention`        | EVENT  | The provider's state is unknown after a rotation step                                  |
+| `access.excessive_reveals`        | SIGNAL | Many values revealed by one person in one environment                                  |
+| `access.repeated_denials`         | SIGNAL | Many refused requests by one person                                                    |
+| `access.large_exports`            | SIGNAL | Repeated exports of one environment by one person                                      |
+| `auth.repeated_failures`          | SIGNAL | Repeated failed password confirmations or rate limit hits                              |
+| `machine.token_failures`          | SIGNAL | Repeated failures of one machine identity                                              |
+| `permissions.rapid_changes`       | SIGNAL | Many role, membership or grant changes by one person                                   |
+| `environment.protection_changed`  | SIGNAL | Protection of an environment was removed or changed                                    |
+| `integration.repeated_failures`   | SIGNAL | Repeated refused or recovered synchronisations                                         |
+| `encryption.provider_unavailable` | EVENT  | The key provider did not answer 3 reads or writes of a workspace in 5 minutes (HIGH)   |
+| `encryption.key_access_denied`    | EVENT  | The key provider refused access to a workspace key (CRITICAL, on the first refusal)    |
+| `encryption.key_change_pending`   | EVENT  | A key change that nobody else could decide is waiting out its 24 hour delay (CRITICAL) |
 
 ## 3. Detection rules
 
@@ -154,3 +155,7 @@ events is absent, not zero filled.
 4. Thresholds are per workspace, not per project or environment.
 5. Resolved alerts are removed after 365 days. The audit events they were built from follow
    the audit retention settings.
+
+Alerts whose type starts with `encryption.` are about the workspace key. They go to the
+holders of `workspace_key:manage`, the people who can change that key, and not to
+`security_alert:manage`.

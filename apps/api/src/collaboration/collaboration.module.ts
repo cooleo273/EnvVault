@@ -23,6 +23,7 @@ import {
   TemporaryAccessController,
 } from './temporary-access.controller.js';
 import { TemporaryAccessService } from './temporary-access.service.js';
+import { WorkspaceChangeRequestsController } from './workspace-requests.controller.js';
 
 /**
  * Change requests and their reviews, discussion, temporary access and secret
@@ -35,6 +36,7 @@ import { TemporaryAccessService } from './temporary-access.service.js';
     EnvironmentChangeRequestsController,
     ChangeRequestsController,
     ApprovalInboxController,
+    WorkspaceChangeRequestsController,
     EnvironmentTemporaryAccessController,
     TemporaryAccessController,
     EnvironmentSecretSharesController,
@@ -50,6 +52,6 @@ import { TemporaryAccessService } from './temporary-access.service.js';
     SecretSharesService,
     CollaborationWorkerService,
   ],
-  exports: [CollaborationWorkerService],
+  exports: [CollaborationWorkerService, ChangeRequestsService],
 })
 export class CollaborationModule {}

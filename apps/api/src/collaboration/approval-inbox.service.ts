@@ -17,6 +17,7 @@ type Query = z.output<typeof approvalInboxQuerySchema>;
 type IntegrationStatus = 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED' | 'EXPIRED';
 
 const INTEGRATION_LIMIT = 200;
+const WORKSPACE_LIMIT = 50;
 
 const INTEGRATION_STATUSES: Record<ChangeRequestView, IntegrationStatus[] | null> = {
   pending_review: ['PENDING'],
@@ -132,7 +133,9 @@ export class ApprovalInboxService {
       userId,
       (record) => visible.get(record.environmentId)?.permissions ?? new Set(),
     );
+    const workspaceItems = await this.workspaceItems(workspace, userId, query);
     const items: ApprovalInboxItem[] = [
+      ...workspaceItems.shown,
       ...summaries.map((s): ApprovalInboxItem => ({
         source: 'change_request',
         id: s.id,
@@ -157,8 +160,57 @@ export class ApprovalInboxService {
       items: items.slice(upTo - query.pageSize, upTo),
       page: query.page,
       pageSize: query.pageSize,
-      total: requests.total + external.length,
-      pendingReview: pendingRequests.total + pendingExternal.length,
+      total: requests.total + external.length + workspaceItems.shown.length,
+      pendingReview: pendingRequests.total + pendingExternal.length + workspaceItems.waiting,
+    };
+  }
+
+  /**
+   * Requests about the workspace itself, for people who may see its key
+   * settings. They belong to no project, so a project filter leaves them out.
+   */
+  private async workspaceItems(
+    workspace: AuthorizedWorkspace,
+    userId: string,
+    query: Query,
+  ): Promise<{ shown: ApprovalInboxItem[]; waiting: number }> {
+    const { permissions } = workspace.membership;
+    const canManage = permissions.includes('workspace_key:manage');
+    if ((!canManage && !permissions.includes('workspace_key:read')) || query.projectId || query.q) {
+      return { shown: [], waiting: 0 };
+    }
+    const workspaceId = workspace.scope.workspaceId;
+    const { items } = await this.requests.workspaceRequests.list(
+      { principal: { userId }, workspace, requestId: null },
+      { page: 1, pageSize: WORKSPACE_LIMIT },
+    );
+    const inView: Record<ChangeRequestView, (r: (typeof items)[number]) => boolean> = {
+      pending_review: (r) => r.viewer.canReview,
+      requested: (r) => r.viewer.isRequester,
+      approved: (r) => r.status === 'APPROVED' || r.status === 'EXECUTING',
+      rejected: (r) => r.status === 'REJECTED',
+      expired: (r) => r.status === 'EXPIRED',
+      completed: (r) => ['APPLIED', 'CANCELLED', 'FAILED'].includes(r.status),
+      all: () => true,
+    };
+    return {
+      waiting: items.filter(inView.pending_review).length,
+      shown: items.filter(inView[query.view]).map((r) => ({
+        source: 'workspace_request',
+        id: r.id,
+        title: r.title,
+        operation: r.kind,
+        status: r.status,
+        project: null,
+        environment: null,
+        requestedBy: r.requestedBy,
+        requiredApprovals: r.requiredApprovals,
+        approvals: r.approvals,
+        createdAt: r.createdAt,
+        expiresAt: r.expiresAt,
+        link: `/workspaces/${workspaceId}/security/encryption?request=${r.id}`,
+        viewer: { isRequester: r.viewer.isRequester, canReview: r.viewer.canReview },
+      })),
     };
   }
 }

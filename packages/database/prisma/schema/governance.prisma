@@ -2,8 +2,10 @@
 model ChangeRequest {
   id                 String              @id @default(uuid(7)) @db.Uuid
   workspaceId        String              @map("workspace_id") @db.Uuid
-  projectId          String              @map("project_id") @db.Uuid
-  environmentId      String              @map("environment_id") @db.Uuid
+  /// Null, together with environmentId, only for a request that belongs to the workspace
+  /// itself (kind WORKSPACE_KEY_CHANGE). A check constraint ties the two to the kind.
+  projectId          String?             @map("project_id") @db.Uuid
+  environmentId      String?             @map("environment_id") @db.Uuid
   title              String              @db.VarChar(200)
   description        String?             @db.VarChar(5000)
   kind               ChangeRequestKind   @default(SECRET_CHANGE)
@@ -28,10 +30,13 @@ model ChangeRequest {
   executionStartedAt DateTime?           @map("execution_started_at") @db.Timestamptz(3)
   closedAt           DateTime?           @map("closed_at") @db.Timestamptz(3)
   expiresAt          DateTime?           @map("expires_at") @db.Timestamptz(3)
+  /// Set when a workspace request waits out a delay in place of a second decision.
+  executeAfter       DateTime?           @map("execute_after") @db.Timestamptz(3)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  environment           Environment             @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "change_requests_environment_fkey")
+  workspace             Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  environment           Environment?            @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "change_requests_environment_fkey")
   requestedBy           User                    @relation("ChangeRequestRequestedBy", fields: [requestedById], references: [id], onDelete: NoAction)
   appliedBy             User?                   @relation("ChangeRequestAppliedBy", fields: [appliedById], references: [id], onDelete: NoAction)
   items                 ChangeRequestItem[]

@@ -54,20 +54,24 @@ const columns: DataTableColumn<ApprovalInboxItem>[] = [
   {
     id: 'where',
     header: 'Environment',
-    cell: (item) => (
-      <span className="flex flex-col text-xs">
-        <span className="flex items-center gap-1">
-          {item.environment.name}
-          {item.environment.isProtected ? (
-            <>
-              <LockIcon aria-hidden="true" className="size-3 text-warning" />
-              <span className="sr-only">, protected</span>
-            </>
-          ) : null}
+    cell: (item) =>
+      // A request about the workspace itself belongs to no environment.
+      item.source === 'workspace_request' ? (
+        <span className="text-xs text-muted-foreground">Whole workspace</span>
+      ) : (
+        <span className="flex flex-col text-xs">
+          <span className="flex items-center gap-1">
+            {item.environment.name}
+            {item.environment.isProtected ? (
+              <>
+                <LockIcon aria-hidden="true" className="size-3 text-warning" />
+                <span className="sr-only">, protected</span>
+              </>
+            ) : null}
+          </span>
+          <span className="text-muted-foreground">{item.project.name}</span>
         </span>
-        <span className="text-muted-foreground">{item.project.name}</span>
-      </span>
-    ),
+      ),
   },
   {
     id: 'requester',

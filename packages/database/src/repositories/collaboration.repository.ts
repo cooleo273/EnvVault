@@ -64,6 +64,7 @@ const requestSelect = {
   executionStartedAt: true,
   closedAt: true,
   expiresAt: true,
+  executeAfter: true,
   createdAt: true,
   updatedAt: true,
   requestedBy: userRef,
@@ -89,7 +90,56 @@ const requestSelect = {
   _count: { select: { comments: { where: { deletedAt: null } } } },
 } as const;
 
-export type ChangeRequestRecord = Prisma.ChangeRequestGetPayload<{ select: typeof requestSelect }>;
+type ChangeRequestRow = Prisma.ChangeRequestGetPayload<{ select: typeof requestSelect }>;
+type RequestCommon = Omit<ChangeRequestRow, 'kind' | 'projectId' | 'environmentId' | 'environment'>;
+
+/** The kind of a request that belongs to a workspace and has no project or environment. */
+export const WORKSPACE_REQUEST_KIND = 'WORKSPACE_KEY_CHANGE';
+
+/** A request about one environment: every kind except the workspace one. */
+export type ChangeRequestRecord = RequestCommon & {
+  kind: Exclude<ChangeRequestRow['kind'], typeof WORKSPACE_REQUEST_KIND>;
+  projectId: string;
+  environmentId: string;
+  environment: NonNullable<ChangeRequestRow['environment']>;
+};
+
+/** A request about the workspace itself. */
+export type WorkspaceChangeRequestRecord = RequestCommon & {
+  kind: typeof WORKSPACE_REQUEST_KIND;
+  projectId: null;
+  environmentId: null;
+  environment: null;
+};
+
+export type AnyChangeRequestRecord = ChangeRequestRecord | WorkspaceChangeRequestRecord;
+
+/**
+ * The one place a stored row becomes one of the two shapes. The database
+ * allows a missing project and environment only for the workspace kind; a row
+ * that disagrees is a fault here, never a value handed on.
+ */
+function toRecord(row: ChangeRequestRow): AnyChangeRequestRecord {
+  const { kind, projectId, environmentId, environment, ...common } = row;
+  if (kind === WORKSPACE_REQUEST_KIND) {
+    if (projectId !== null || environmentId !== null) {
+      throw new Error('A workspace change request names a project or an environment');
+    }
+    return { ...common, kind, projectId: null, environmentId: null, environment: null };
+  }
+  if (projectId === null || environmentId === null || environment === null) {
+    throw new Error('A change request has no project or environment');
+  }
+  return { ...common, kind, projectId, environmentId, environment };
+}
+
+function toEnvironmentRecord(row: ChangeRequestRow | null): ChangeRequestRecord | null {
+  if (!row) return null;
+  const record = toRecord(row);
+  return record.kind === WORKSPACE_REQUEST_KIND ? null : record;
+}
+
+const NOT_WORKSPACE = { kind: { not: WORKSPACE_REQUEST_KIND } } as const;
 export type ChangeRequestItemRecord = ChangeRequestRecord['items'][number];
 
 /** A proposed value, encrypted like a secret version. Null for items without one. */
@@ -220,17 +270,121 @@ export class ChangeRequestRepository {
     await this.addReviewers(scope.workspaceId, request.id, reviewerIds, request.requestedById);
   }
 
+  /** A request about an environment. Null for a workspace request: use {@link getAny}. */
   async get(workspaceId: string, id: string): Promise<ChangeRequestRecord | null> {
-    return this.db.changeRequest.findFirst({
+    return toEnvironmentRecord(
+      await this.db.changeRequest.findFirst({
+        where: { id, workspaceId, ...NOT_WORKSPACE },
+        select: requestSelect,
+      }),
+    );
+  }
+
+  /** A request of either scope, for code that handles both. */
+  async getAny(workspaceId: string, id: string): Promise<AnyChangeRequestRecord | null> {
+    const row = await this.db.changeRequest.findFirst({
       where: { id, workspaceId },
       select: requestSelect,
     });
+    return row ? toRecord(row) : null;
   }
 
   async getInProject(scope: ProjectScope, id: string): Promise<ChangeRequestRecord | null> {
-    return this.db.changeRequest.findFirst({
-      where: { id, workspaceId: scope.workspaceId, projectId: scope.projectId },
+    return toEnvironmentRecord(
+      await this.db.changeRequest.findFirst({
+        where: {
+          id,
+          workspaceId: scope.workspaceId,
+          projectId: scope.projectId,
+          ...NOT_WORKSPACE,
+        },
+        select: requestSelect,
+      }),
+    );
+  }
+
+  /** Stores a request that belongs to the workspace. It has no items. */
+  async createWorkspaceRequest(
+    workspaceId: string,
+    request: NewChangeRequest & { executeAfter: Date | null },
+    reviewerIds: string[],
+  ): Promise<void> {
+    await this.db.changeRequest.create({
+      data: { ...request, workspaceId, projectId: null, environmentId: null },
+    });
+    await this.addReviewers(workspaceId, request.id, reviewerIds, request.requestedById);
+  }
+
+  async getWorkspaceRequest(
+    workspaceId: string,
+    id: string,
+  ): Promise<WorkspaceChangeRequestRecord | null> {
+    const row = await this.db.changeRequest.findFirst({
+      where: { id, workspaceId, kind: WORKSPACE_REQUEST_KIND },
       select: requestSelect,
+    });
+    if (!row) return null;
+    const record = toRecord(row);
+    return record.kind === WORKSPACE_REQUEST_KIND ? record : null;
+  }
+
+  /** Requests about the workspace itself, newest first. */
+  async listWorkspaceRequests(
+    workspaceId: string,
+    page: { take: number; skip: number },
+  ): Promise<{ items: WorkspaceChangeRequestRecord[]; total: number }> {
+    const where = { workspaceId, kind: WORKSPACE_REQUEST_KIND } as const;
+    const [rows, total] = await Promise.all([
+      this.db.changeRequest.findMany({
+        where,
+        select: requestSelect,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...page,
+      }),
+      this.db.changeRequest.count({ where }),
+    ]);
+    return {
+      items: rows.flatMap((row) => {
+        const record = toRecord(row);
+        return record.kind === WORKSPACE_REQUEST_KIND ? [record] : [];
+      }),
+      total,
+    };
+  }
+
+  /** A workspace request in review, if one is open. At most one is allowed at a time. */
+  async openWorkspaceRequest(workspaceId: string): Promise<{ id: string } | null> {
+    return this.db.changeRequest.findFirst({
+      where: {
+        workspaceId,
+        kind: WORKSPACE_REQUEST_KIND,
+        status: { in: ['PENDING_REVIEW', 'APPROVED', 'EXECUTING'] },
+      },
+      select: { id: true },
+    });
+  }
+
+  /** Workspace requests whose delay has passed and that nobody decided or cancelled. */
+  async dueDelayed(now: Date, limit: number): Promise<{ id: string; workspaceId: string }[]> {
+    return this.db.changeRequest.findMany({
+      where: {
+        kind: WORKSPACE_REQUEST_KIND,
+        status: 'PENDING_REVIEW',
+        executeAfter: { lte: now },
+      },
+      select: { id: true, workspaceId: true },
+      orderBy: { executeAfter: 'asc' },
+      take: limit,
+    });
+  }
+
+  /** Approved workspace requests waiting for a worker to carry them out. */
+  async approvedWorkspaceRequests(limit: number): Promise<{ id: string; workspaceId: string }[]> {
+    return this.db.changeRequest.findMany({
+      where: { kind: WORKSPACE_REQUEST_KIND, status: 'APPROVED' },
+      select: { id: true, workspaceId: true },
+      orderBy: { updatedAt: 'asc' },
+      take: limit,
     });
   }
 
@@ -255,6 +409,8 @@ export class ChangeRequestRepository {
     const me = Prisma.sql`${filter.userId}::uuid`;
     const conditions: Prisma.Sql[] = [
       Prisma.sql`cr."workspace_id" = ${filter.workspaceId}::uuid`,
+      // Workspace requests have their own list; they belong to no project.
+      Prisma.sql`cr."kind"::text <> ${WORKSPACE_REQUEST_KIND}`,
       Prisma.sql`(cr."environment_id" = ANY(${filter.visibleEnvironmentIds}::uuid[]) OR cr."requested_by_id" = ${me})`,
       Prisma.sql`(cr."status"::text <> 'DRAFT' OR cr."requested_by_id" = ${me})`,
     ];
@@ -306,10 +462,10 @@ export class ChangeRequestRepository {
     ]);
     const ids = rows.map((r) => r.id);
     const found = await this.db.changeRequest.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, ...NOT_WORKSPACE },
       select: requestSelect,
     });
-    const byId = new Map(found.map((r) => [r.id, r]));
+    const byId = new Map(found.flatMap((r) => toEnvironmentRecord(r) ?? []).map((r) => [r.id, r]));
     return {
       items: ids.flatMap((id) => byId.get(id) ?? []),
       total: Number(counted[0]?.total ?? 0),

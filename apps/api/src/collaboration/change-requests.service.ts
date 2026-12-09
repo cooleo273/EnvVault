@@ -59,6 +59,8 @@ import {
   type VisibleEnvironment,
 } from './access.js';
 import { type DigestItem, proposalDigest, proposalSummary } from './proposal.js';
+import { reviewPrelude } from './review-rules.js';
+import { WorkspaceRequests } from './workspace-requests.js';
 import { TemporaryAccessService } from './temporary-access.service.js';
 
 type CreateInput = z.output<typeof createChangeRequestInputSchema>;
@@ -168,7 +170,15 @@ export class ChangeRequestsService {
     private readonly snapshots: SnapshotService,
     private readonly temporaryAccess: TemporaryAccessService,
     private readonly notifications: NotificationsService,
-  ) {}
+  ) {
+    this.workspaceRequests = new WorkspaceRequests(database.client, notifications);
+  }
+
+  /**
+   * Requests that belong to a workspace, not to an environment. Same table,
+   * same decision rules, same transitions; see {@link WorkspaceRequests}.
+   */
+  readonly workspaceRequests: WorkspaceRequests;
 
   private get repos(): Repositories {
     return createRepositories(this.database.client);
@@ -1160,16 +1170,15 @@ export class ChangeRequestsService {
       await repos.changeRequests.lock(id);
       const record = await repos.changeRequests.get(loaded.record.workspaceId, id);
       if (!record) throw notFound();
-      if (record.status !== 'PENDING_REVIEW') {
-        throw invalidState('This request is not waiting for review.');
-      }
-      if (record.expiresAt && record.expiresAt <= new Date()) {
+      // The rules every kind of request shares, in one place and one order.
+      const prelude = reviewPrelude(record, userId, input, new Date());
+      if (prelude === 'EXPIRED') {
         await repos.changeRequests.transition(id, ['PENDING_REVIEW'], 'EXPIRED', {
           now: new Date(),
         });
         return { status: 'EXPIRED' as const, record };
       }
-      if (record.requestedById === userId) {
+      if (prelude === 'SELF') {
         await this.audit(
           repos,
           caller,
@@ -1181,20 +1190,6 @@ export class ChangeRequestsService {
           'DENIED',
         );
         return { status: 'SELF' as const, record };
-      }
-      if (record.revision !== input.revision || record.proposalDigest !== input.proposalDigest) {
-        throw fail(
-          HttpStatus.CONFLICT,
-          COLLABORATION_ERROR_CODES.CHANGE_REQUEST_STALE,
-          'This request changed since you opened it. Review the current revision.',
-        );
-      }
-      if (record.approvals.some((a) => a.reviewerId === userId && a.revision === record.revision)) {
-        throw fail(
-          HttpStatus.CONFLICT,
-          COLLABORATION_ERROR_CODES.CHANGE_REQUEST_ALREADY_REVIEWED,
-          'You already reviewed this revision.',
-        );
       }
       const permissions = await currentEnvironmentPermissions(repos, userId, scopeOf(record));
       if (

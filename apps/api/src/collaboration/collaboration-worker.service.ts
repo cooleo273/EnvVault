@@ -11,6 +11,7 @@ import { APP_ENV } from '../config/config.module.js';
 import type { Env } from '../config/env.js';
 import { DatabaseService } from '../database/database.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { ChangeRequestsService } from './change-requests.service.js';
 import { SecretSharesService } from './secret-shares.service.js';
 import { TemporaryAccessService } from './temporary-access.service.js';
 
@@ -35,6 +36,7 @@ export class CollaborationWorkerService implements OnApplicationBootstrap, OnApp
     private readonly temporaryAccess: TemporaryAccessService,
     private readonly shares: SecretSharesService,
     private readonly notifications: NotificationsService,
+    private readonly requests: ChangeRequestsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -65,6 +67,9 @@ export class CollaborationWorkerService implements OnApplicationBootstrap, OnApp
   /** One pass. Tests call it directly with the time they want it to be. */
   async sweep(now: Date): Promise<void> {
     await this.closeRequests(now);
+    await this.requests.workspaceRequests.remindDelayed(now, BATCH);
+    await this.requests.workspaceRequests.releaseDelayed(now, BATCH);
+    await this.requests.workspaceRequests.executeApproved(now, BATCH);
     await this.temporaryAccess.sweep(now);
     await this.shares.sweep(now);
   }
@@ -75,8 +80,9 @@ export class CollaborationWorkerService implements OnApplicationBootstrap, OnApp
       row: {
         id: string;
         workspaceId: string;
-        projectId: string;
-        environmentId: string;
+        // Both null for a request about the workspace itself.
+        projectId: string | null;
+        environmentId: string | null;
         requestedById: string;
         title: string;
       },
@@ -118,13 +124,19 @@ export class CollaborationWorkerService implements OnApplicationBootstrap, OnApp
       if (!moved) return;
       const type =
         to === 'EXPIRED' ? NOTIFICATION_TYPES.changeExpired : NOTIFICATION_TYPES.changeFailed;
+      const title =
+        to === 'EXPIRED'
+          ? 'Your change request expired'
+          : 'Your change request could not be applied';
+      const { projectId } = row;
+      if (projectId === null) {
+        await this.requests.workspaceRequests.closed(row, type, title);
+        return;
+      }
       await this.notifications.notify({
-        scope: row,
+        scope: { workspaceId: row.workspaceId, projectId },
         type,
-        title:
-          to === 'EXPIRED'
-            ? 'Your change request expired'
-            : 'Your change request could not be applied',
+        title,
         body: row.title,
         path: `change-requests/${row.id}`,
         dedupe: `cr:${row.id}:${type}`,

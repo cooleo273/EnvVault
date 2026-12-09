@@ -414,14 +414,48 @@ The server, never the client, then puts the request in delay mode:
 
 The database columns are nullable; the contract for existing kinds is not.
 
-- `changeRequestSchema` and `changeRequestSummarySchema` become a discriminated union on
-  `kind`. The members for `SECRET_CHANGE`, `SNAPSHOT_RESTORE`, `ACCESS_GRANT` and
-  `SECRET_ROTATION` keep `project` and `environment` required, exactly as today. Only the
-  `WORKSPACE_KEY_CHANGE` member has them, and they are `null` there.
+- `changeRequestSchema`, `changeRequestSummarySchema` and the type `ChangeRequest` are
+  unchanged: they cover the four kinds about an environment, with `project` and
+  `environment` required. `CHANGE_REQUEST_KINDS` still lists those four, so every record
+  keyed by kind keeps its type.
+- `workspaceChangeRequestSchema` is the new member: `kind` is the literal
+  `WORKSPACE_KEY_CHANGE`, and `project` and `environment` are present and `null`.
+- `anyChangeRequestSchema` is the discriminated union of the two on `kind`, for code that
+  handles both. The inbox item is a discriminated union on `source` in the same way, with
+  `workspace_request` as the member that has no project and no environment.
 - The SDK types follow from those schemas, so code that handles the existing kinds compiles
   unchanged, and code that narrows on `kind` gets the right shape for the new one.
-- The repository record is mapped into that union at one place. A row of an existing kind
-  with a null project or environment is a server error there, never a value passed on.
+- The repository maps a stored row into one of the two record types at one place. A row of
+  an existing kind with a null project or environment is a fault there, never a value
+  passed on. Its existing read methods return only requests about an environment.
+
+### As built
+
+- **Same service, same rules.** `ChangeRequestsService` owns both scopes. The rules of a
+  decision that do not depend on what a request is about (waiting for review, not expired,
+  not the proposer, the stamped revision and digest, one decision per reviewer) live in one
+  function that both scopes call, in one order. Who is eligible differs: an environment
+  permission for the four kinds, `workspace_key:manage` for this one, read again inside the
+  deciding transaction.
+- **The digest** of a workspace request is bound to the workspace id where the others are
+  bound to an environment id.
+- **One open request per workspace**, enforced under a per workspace advisory lock.
+- **Carrying out.** A handler interface (`propose`, `prepare`, `commit`, `discard`) is the
+  seam between the request and the code that changes keys. Until Part B registers one, the
+  default handler refuses every proposal with `KEY_CHANGE_NOT_AVAILABLE`, so no request can
+  be opened. `prepare` talks to providers outside any transaction; `commit` runs in the
+  transaction that marks the request `APPLIED`.
+- **Delay mode** is chosen by the server at creation when nobody else holds
+  `workspace_key:manage`; the request body is strict and cannot ask for it. The collaboration
+  worker reminds within the last hour, releases after 24 hours, and carries out approved
+  requests. A release reads everything again; a proposer who lost the permission gets the
+  request cancelled, recorded as the system.
+- **Alerts.** `encryption.key_change_pending` (CRITICAL) is raised from the audit event
+  `change_request.delay_started`. All alerts on the workspace key now go to the holders of
+  `workspace_key:manage`, no longer to `security_alert:manage`.
+- **Routes** as in section 10, under `/workspaces/:workspaceId/change-requests`.
+- **Migrations** `20261209110000_workspace_key_change_kind` and
+  `20261209110100_workspace_change_requests`. No row changes.
 
 ### What this costs in Phase 6 code
 

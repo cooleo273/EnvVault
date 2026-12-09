@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { ChangeRequestKind, SecretChangeOperation } from '@envvault/shared';
+import type {
+  ChangeRequestKind,
+  SecretChangeOperation,
+  WorkspaceRequestKind,
+} from '@envvault/shared';
 import { canonicalJson } from '../audit/audit-seal.js';
 
 /** What of one item an approval is bound to. Ciphertext stands in for the value. */
@@ -31,12 +35,13 @@ function encryptedDigest(encrypted: NonNullable<DigestItem['encrypted']>): strin
  * proposed value, so a swapped ciphertext invalidates the approvals without
  * the digest ever depending on plaintext.
  */
-export function proposalDigest(input: {
-  kind: ChangeRequestKind;
-  environmentId: string;
-  items: readonly DigestItem[];
-  payload: unknown;
-}): string {
+export function proposalDigest(
+  input: { items: readonly DigestItem[]; payload: unknown } & (
+    | { kind: ChangeRequestKind; environmentId: string }
+    // A request about the workspace itself is bound to the workspace instead.
+    | { kind: WorkspaceRequestKind; scopeId: string }
+  ),
+): string {
   const items = [...input.items]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((item) => ({
@@ -57,7 +62,9 @@ export function proposalDigest(input: {
       canonicalJson({
         v: 1,
         kind: input.kind,
-        environmentId: input.environmentId.toLowerCase(),
+        ...('environmentId' in input
+          ? { environmentId: input.environmentId.toLowerCase() }
+          : { workspaceId: input.scopeId.toLowerCase() }),
         items,
         payload: input.payload,
       }),

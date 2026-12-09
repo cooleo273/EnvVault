@@ -10,6 +10,7 @@ import {
   type AlertSeverity,
   type AlertType,
   DETECTION_RULES,
+  ENCRYPTION_ALERT_PERMISSION,
   type DetectionRule,
   type DetectionRuleList,
   LIFECYCLE_ERROR_CODES,
@@ -111,9 +112,12 @@ export class SecurityAlertsService {
         input.countRepeat ?? false,
       );
       if (!created || input.severity === 'INFO') return id;
+      // Alerts about the workspace key go to the people who can change it.
       const managers = await repos.securityAlerts.holdersOf(
         input.workspaceId,
-        'security_alert:manage',
+        input.type.startsWith('encryption.')
+          ? ENCRYPTION_ALERT_PERMISSION
+          : 'security_alert:manage',
       );
       const record = await repos.securityAlerts.get(
         createAuthorizedWorkspaceScope(input.workspaceId),
@@ -144,6 +148,9 @@ export class SecurityAlertsService {
     }
     if (input.type === 'encryption.provider_unavailable') {
       return 'Values in this workspace cannot be read or stored until the key provider answers again. Nothing was read from another key.';
+    }
+    if (input.type === 'encryption.key_change_pending') {
+      return 'Nobody else can decide this change, so it waits 24 hours and then runs. Cancel it if it is not expected.';
     }
     if (input.type === 'encryption.key_access_denied') {
       return 'The key provider refused access to this workspace key. Values stay unreadable until access is restored.';

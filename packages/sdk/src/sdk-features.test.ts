@@ -576,6 +576,67 @@ describe('credential lifecycle routes', () => {
     return { client, sent };
   }
 
+  it('addresses workspace key change requests and never gets a credential back', async () => {
+    const credential = 'synthetic-vault-secret-id-21c8';
+    const request = {
+      id: ID,
+      kind: 'WORKSPACE_KEY_CHANGE',
+      status: 'PENDING_REVIEW',
+      title: 'Change the workspace key to VAULT_TRANSIT',
+      description: 'Move to our own key',
+      revision: 1,
+      proposalDigest: 'a'.repeat(64),
+      workspaceId: ID,
+      project: null,
+      environment: null,
+      requestedBy: { id: ID, email: 'owner@example.test', displayName: null },
+      requiredApprovals: 0,
+      approvals: 0,
+      keyChange: { provider: 'VAULT_TRANSIT', settings: { keyName: 'envvault' } },
+      executeAfter: '2026-01-02T00:00:00.000Z',
+      decisions: [],
+      appliedBy: null,
+      outcome: null,
+      expiresAt: '2026-01-08T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      submittedAt: '2026-01-01T00:00:00.000Z',
+      appliedAt: null,
+      closedAt: null,
+      viewer: { isRequester: true, hasDecided: false, canReview: false, canCancel: true },
+    };
+    const { client, sent } = recording(request);
+    const created = await client.proposeWorkspaceKeyChange(ID, {
+      provider: 'VAULT_TRANSIT',
+      settings: { keyName: 'envvault', secretId: credential },
+      reason: 'Move to our own key',
+    });
+    expect(created).toMatchObject({ project: null, environment: null, requiredApprovals: 0 });
+    expect(JSON.stringify(created)).not.toContain(credential);
+    expect(sent(0)).toMatchObject({ method: 'POST' });
+    expect(sent(0).url).toMatch(new RegExp(`/workspaces/${ID}/change-requests$`));
+    expect(sent(0).body).toContain(credential);
+
+    const stamp = { revision: 1, proposalDigest: 'a'.repeat(64) };
+    await client.workspaceChangeRequest(ID, OTHER);
+    await client.approveWorkspaceChangeRequest(ID, OTHER, stamp);
+    await client.rejectWorkspaceChangeRequest(ID, OTHER, stamp);
+    await client.cancelWorkspaceChangeRequest(ID, OTHER);
+    expect([1, 2, 3, 4].map((i) => sent(i).url.split('/change-requests/')[1])).toEqual([
+      OTHER,
+      `${OTHER}/approve`,
+      `${OTHER}/reject`,
+      `${OTHER}/cancel`,
+    ]);
+    expect(sent(4).body).toBeUndefined();
+  });
+
+  it('lists workspace key change requests with paging', async () => {
+    const { client, sent } = recording(page);
+    await client.workspaceChangeRequests(ID, { page: 2, pageSize: 10 });
+    expect(sent(0).url).toContain(`/workspaces/${ID}/change-requests?page=2&pageSize=10`);
+  });
+
   it('addresses the lifecycle, rotation and security lists', async () => {
     const { client, sent } = recording(page);
     await client.lifecycle(ID, { status: 'EXPIRING_SOON', managedOnly: 'false' });

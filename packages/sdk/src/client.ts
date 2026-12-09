@@ -237,6 +237,9 @@ import {
   type ApprovalInbox,
   type ApprovalInboxQuery,
   type ChangeRequest,
+  type CreateWorkspaceKeyChangeInput,
+  type WorkspaceChangeRequest,
+  type WorkspaceChangeRequestList,
   type ChangeRequestActivity,
   type ChangeRequestComment,
   type ChangeRequestCommentList,
@@ -310,6 +313,8 @@ import {
   changeRequestCommentSchema,
   changeRequestListSchema,
   changeRequestSchema,
+  workspaceChangeRequestListSchema,
+  workspaceChangeRequestSchema,
   createdSecretShareSchema,
   receivedShareListSchema,
   requestedTemporaryAccessSchema,
@@ -2371,6 +2376,80 @@ export class EnvVaultClient {
     });
   }
 
+  /* ------------------------------------------------------ workspace requests */
+
+  /** Change requests about the workspace itself: changes of the key that protects it. */
+  workspaceChangeRequests(
+    workspaceId: string,
+    query: { page?: number; pageSize?: number } = {},
+  ): Promise<WorkspaceChangeRequestList> {
+    return this.request(`${workspacePath(workspaceId)}/change-requests${toQuery(query)}`, {
+      schema: workspaceChangeRequestListSchema,
+    });
+  }
+
+  workspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.request(workspaceRequestPath(workspaceId, changeRequestId), {
+      schema: workspaceChangeRequestSchema,
+    });
+  }
+
+  /**
+   * Proposes a change of the workspace key. Needs a recent password
+   * confirmation. A credential in `settings` goes inward only: it is stored
+   * encrypted and no response carries it.
+   */
+  proposeWorkspaceKeyChange(
+    workspaceId: string,
+    input: CreateWorkspaceKeyChangeInput,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.request(`${workspacePath(workspaceId)}/change-requests`, {
+      method: 'POST',
+      body: input,
+      schema: workspaceChangeRequestSchema,
+    });
+  }
+
+  approveWorkspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+    input: ReviewChangeRequestInput,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, 'approve', input);
+  }
+
+  rejectWorkspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+    input: ReviewChangeRequestInput,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, 'reject', input);
+  }
+
+  /** Withdraws a request that has not started, including one waiting out its delay. */
+  cancelWorkspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, 'cancel');
+  }
+
+  private workspaceRequestAction(
+    workspaceId: string,
+    changeRequestId: string,
+    action: 'approve' | 'reject' | 'cancel',
+    body?: unknown,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.request(`${workspaceRequestPath(workspaceId, changeRequestId)}/${action}`, {
+      method: 'POST',
+      body,
+      schema: workspaceChangeRequestSchema,
+    });
+  }
+
   /* -------------------------------------------------------- temporary access */
 
   temporaryAccessOptions(
@@ -3282,6 +3361,10 @@ function bindingPath(workspaceId: string, projectId: string, bindingId?: string)
 function machinePath(workspaceId: string, projectId: string, identityId?: string): string {
   const base = `${projectPath(workspaceId, projectId)}/machine-identities`;
   return identityId ? `${base}/${encodeURIComponent(identityId)}` : base;
+}
+
+function workspaceRequestPath(workspaceId: string, changeRequestId: string): string {
+  return `${workspacePath(workspaceId)}/change-requests/${encodeURIComponent(changeRequestId)}`;
 }
 
 function workspacePath(workspaceId: string): string {

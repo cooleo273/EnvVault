@@ -156,6 +156,7 @@ model Workspace {
   projects               Project[]
   environmentTemplates   EnvironmentTemplate[]
   encryptionKeys         EncryptionKey[]
+  changeRequests         ChangeRequest[]
   serviceIdentities      ServiceIdentity[]
   auditEvents            AuditEvent[]
   integrationConnections IntegrationConnection[]

@@ -95,6 +95,106 @@ describe('approvals and collaboration constraints', () => {
       await expectViolation(request({ revision: 0 }), 'check', 'change_requests_revision_chk');
     });
 
+    it('lets only a workspace key change go without a project and an environment', async () => {
+      const workspaceRequest = (data: object = {}) =>
+        db.changeRequest.create({
+          data: {
+            workspaceId: t.workspaceId,
+            title: 'Change the workspace key',
+            kind: 'WORKSPACE_KEY_CHANGE',
+            requiredApprovals: 1,
+            requestedById: t.userId,
+            proposalDigest: DIGEST,
+            ...data,
+          },
+        });
+      const stored = await workspaceRequest();
+      expect(stored).toMatchObject({ projectId: null, environmentId: null, executeAfter: null });
+      // The workspace kind never names an environment, and every other kind always does.
+      await expectViolation(
+        workspaceRequest({ projectId: t.projectId, environmentId: t.productionId }),
+        'check',
+        'change_requests_scope_chk',
+      );
+      for (const kind of ['SECRET_CHANGE', 'SNAPSHOT_RESTORE', 'ACCESS_GRANT', 'SECRET_ROTATION']) {
+        await expectViolation(workspaceRequest({ kind }), 'check', 'change_requests_scope_chk');
+      }
+      await expectViolation(
+        request({ projectId: t.projectId, environmentId: null }),
+        'check',
+        'change_requests_scope_chk',
+      );
+      // It still belongs to a workspace that exists.
+      await expectViolation(
+        workspaceRequest({ workspaceId: '00000000-0000-7000-8000-000000000000' }),
+        'foreign_key',
+      );
+    });
+
+    it('lets only a workspace request with no required approval wait out a delay', async () => {
+      const soon = new Date(Date.now() + HOUR);
+      const delayed = (data: object) =>
+        db.changeRequest.create({
+          data: {
+            workspaceId: t.workspaceId,
+            title: 'Change the workspace key',
+            kind: 'WORKSPACE_KEY_CHANGE',
+            requiredApprovals: 0,
+            requestedById: t.userId,
+            proposalDigest: DIGEST,
+            executeAfter: soon,
+            ...data,
+          },
+        });
+      await expect(delayed({})).resolves.toBeDefined();
+      await expectViolation(
+        delayed({ requiredApprovals: 1 }),
+        'check',
+        'change_requests_delay_chk',
+      );
+      await expectViolation(request({ executeAfter: soon }), 'check', 'change_requests_delay_chk');
+    });
+
+    it('keeps the two shapes apart when rows are read', async () => {
+      const repos = createRepositories(db);
+      const own = await db.changeRequest.create({
+        data: {
+          workspaceId: t.workspaceId,
+          title: 'Change the workspace key',
+          kind: 'WORKSPACE_KEY_CHANGE',
+          requiredApprovals: 1,
+          requestedById: t.userId,
+          proposalDigest: DIGEST,
+        },
+      });
+      const usual = await request();
+      // Code written for requests about an environment never meets the workspace kind.
+      expect(await repos.changeRequests.get(t.workspaceId, own.id)).toBeNull();
+      expect((await repos.changeRequests.get(t.workspaceId, usual.id))?.environment.id).toBe(
+        t.productionId,
+      );
+      expect(await repos.changeRequests.getWorkspaceRequest(t.workspaceId, usual.id)).toBeNull();
+      expect(await repos.changeRequests.getWorkspaceRequest(t.workspaceId, own.id)).toMatchObject({
+        kind: 'WORKSPACE_KEY_CHANGE',
+        projectId: null,
+        environmentId: null,
+        environment: null,
+      });
+      expect((await repos.changeRequests.getAny(t.workspaceId, own.id))?.kind).toBe(
+        'WORKSPACE_KEY_CHANGE',
+      );
+      expect((await repos.changeRequests.getAny(t.workspaceId, usual.id))?.kind).toBe(
+        'SECRET_CHANGE',
+      );
+      expect(await repos.changeRequests.openWorkspaceRequest(t.workspaceId)).toEqual({
+        id: own.id,
+      });
+      expect(
+        (await repos.changeRequests.listWorkspaceRequests(t.workspaceId, { take: 10, skip: 0 }))
+          .items,
+      ).toHaveLength(1);
+    });
+
     it('reports a request another transaction holds as busy, without waiting for it', async () => {
       const r = await request();
       const repos = createRepositories(db);

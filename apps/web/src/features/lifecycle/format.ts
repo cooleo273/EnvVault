@@ -434,6 +434,7 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   'integration.repeated_failures': 'Repeated integration refusals',
   'encryption.provider_unavailable': 'Key provider not answering',
   'encryption.key_access_denied': 'Key access refused',
+  'encryption.key_change_pending': 'Key change waiting',
 };
 
 function minutes(value: number): string {

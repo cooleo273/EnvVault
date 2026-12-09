@@ -286,3 +286,21 @@ and registry are decided. To publish:
    (no tests), `README.md`, `CHANGELOG.md`, `package.json`.
 6. `npm publish --provenance` from CI with a scoped, short lived registry
    token. Never from a laptop, never with a token in the repository.
+
+## Workspace key change requests
+
+Requests about the workspace itself have no project and no environment. Their type is
+`WorkspaceChangeRequest`; `AnyChangeRequest` is the union with `ChangeRequest`, told apart by
+`kind`. `ChangeRequest` itself is unchanged.
+
+| Method                                                  | What it does                                                   |
+| ------------------------------------------------------- | -------------------------------------------------------------- |
+| `workspaceChangeRequests(workspaceId, query?)`          | Lists them, newest first                                       |
+| `workspaceChangeRequest(workspaceId, id)`               | One request: provider and settings, never a credential         |
+| `proposeWorkspaceKeyChange(workspaceId, input)`         | Proposes a change. Needs a recent password confirmation        |
+| `approveWorkspaceChangeRequest(workspaceId, id, stamp)` | Approves. The proposer cannot                                  |
+| `rejectWorkspaceChangeRequest(workspaceId, id, stamp)`  | Rejects                                                        |
+| `cancelWorkspaceChangeRequest(workspaceId, id)`         | Withdraws one that has not started, including during its delay |
+
+A credential in `input.settings` goes inward only. When `executeAfter` is set, nobody else
+could decide the request and it runs at that time unless it is cancelled.

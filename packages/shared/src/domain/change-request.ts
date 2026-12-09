@@ -26,6 +26,19 @@ export const CHANGE_REQUEST_KINDS = [
 ] as const;
 export type ChangeRequestKind = (typeof CHANGE_REQUEST_KINDS)[number];
 
+/**
+ * The one kind of request that belongs to a workspace and has no project or
+ * environment. It is kept out of {@link CHANGE_REQUEST_KINDS} on purpose, so
+ * everything written for requests about an environment keeps its types.
+ */
+export const WORKSPACE_REQUEST_KIND = 'WORKSPACE_KEY_CHANGE';
+export type WorkspaceRequestKind = typeof WORKSPACE_REQUEST_KIND;
+
+/** Hours a workspace request waits when nobody else can decide it. */
+export const WORKSPACE_REQUEST_DELAY_HOURS = 24;
+/** Days until an undecided workspace request expires. */
+export const WORKSPACE_REQUEST_TTL_DAYS = 7;
+
 export const SECRET_CHANGE_OPERATIONS = [
   'CREATE',
   'UPDATE',
