@@ -96,8 +96,6 @@ test('capture every main page', async ({ browser }) => {
     ['13-members', '/members'],
     ['14-notifications', '/notifications'],
     ['15-shares', '/shares'],
-    ['16-audit-logs', '/audit-logs'],
-    ['17-integrations', '/integrations'],
     ['18-settings-profile', '/settings/profile'],
     ['19-settings-security', '/settings/security'],
     ['20-workspace-overview', workspace],

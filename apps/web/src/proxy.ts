@@ -35,8 +35,6 @@ export const config = {
     '/workspaces/:path*',
     '/projects/:path*',
     '/members/:path*',
-    '/audit-logs/:path*',
-    '/integrations/:path*',
     '/notifications/:path*',
     '/shares/:path*',
     '/settings/:path*',

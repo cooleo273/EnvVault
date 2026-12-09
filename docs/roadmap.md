@@ -265,6 +265,9 @@ The outlines below are placeholders until each phase is specified.
 - **5, Further deployment integrations.** Delivering configuration to hosting and
   deployment platforms with machine identities.
 - **8, Enterprise features.** Managed KMS, SSO and organisation controls.
+  Also planned for this phase: a workspace audit log page. The API already records
+  every access and change; the web application has no page that lists them. The
+  placeholder at `/audit-logs` was removed on 2026-12-09 and nothing replaces it yet.
 - **9, Deployment and release.** Running EnvVault in production.
 
 Known prerequisites for production regardless of phase are listed in

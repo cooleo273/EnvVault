@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { ErrorState } from '@/components/feedback/states';
-import { StatusBadge } from '@/components/feedback/status-badge';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { ReceivedInvitations } from '@/features/workspaces/received-invitations';
@@ -101,7 +100,6 @@ export default async function DashboardPage({
           `Your ${workspace.type === 'PERSONAL' ? 'personal' : 'team'} workspace.`
         }
         breadcrumbs={[{ label: 'Overview' }]}
-        status="live"
         actions={
           <>
             <Button variant="outline" asChild>
@@ -134,15 +132,7 @@ export default async function DashboardPage({
       <dl className="grid divide-y rounded-lg border bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         <Stat label="Your role" value={workspace.role.name} />
         <Stat label="Members" value={workspace.memberCount} />
-        <Stat
-          label="Projects"
-          value={
-            <span className="flex items-center gap-2">
-              {workspace.projectCount}
-              <StatusBadge tone="neutral" label="Preview" dot={false} />
-            </span>
-          }
-        />
+        <Stat label="Projects" value={workspace.projectCount} />
         <Stat label="Type" value={workspace.type === 'PERSONAL' ? 'Personal' : 'Team'} />
       </dl>
 

@@ -1,8 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type * as React from 'react';
-import { StatusBadge } from '@/components/feedback/status-badge';
-import type { FeatureStatus } from '@/config/navigation';
 import { cn } from '@/lib/utils';
 
 export interface BreadcrumbItem {
@@ -53,21 +51,15 @@ export interface PageHeaderProps {
   breadcrumbs?: readonly BreadcrumbItem[];
   /** Context-specific primary (and secondary) actions. */
   actions?: React.ReactNode;
-  /** Marks whether the page shows live data or is a preview of a future feature. */
-  status?: FeatureStatus;
 }
 
-export function PageHeader({ title, description, breadcrumbs, actions, status }: PageHeaderProps) {
+export function PageHeader({ title, description, breadcrumbs, actions }: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-3 border-b pb-5">
       {breadcrumbs ? <Breadcrumbs items={breadcrumbs} /> : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-            {status === 'preview' ? <StatusBadge tone="neutral" label="Preview" /> : null}
-            {status === 'live' ? <StatusBadge tone="success" label="Live" /> : null}
-          </div>
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {description ? (
             <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
           ) : null}

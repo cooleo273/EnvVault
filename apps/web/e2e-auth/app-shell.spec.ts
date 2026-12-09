@@ -5,8 +5,6 @@ const APP_ROUTES = [
   '/workspaces',
   '/projects',
   '/members',
-  '/audit-logs',
-  '/integrations',
   '/notifications',
   '/settings/profile',
   '/settings/security',
@@ -36,15 +34,13 @@ test.describe('app shell', () => {
     });
   }
 
-  test('labels live and preview content distinctly', async ({ page }) => {
+  test('answers the removed placeholder routes with not found', async ({ page }) => {
+    for (const route of ['/audit-logs', '/integrations']) {
+      const response = await page.goto(route);
+      expect(response?.status(), route).toBe(404);
+    }
     await page.goto('/dashboard');
-    await expect(
-      page.getByRole('region', { name: 'System status' }).getByText('Live'),
-    ).toBeVisible();
-    await page.goto('/integrations');
-    await expect(page.getByText('Preview', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Not available yet')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add integration' })).toBeDisabled();
+    await expect(page.getByText('Preview', { exact: true })).toHaveCount(0);
   });
 
   test('Team Members shows the active workspace members on its own page', async ({ page }) => {

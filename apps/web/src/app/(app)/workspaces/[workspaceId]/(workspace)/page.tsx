@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { StatusBadge } from '@/components/feedback/status-badge';
 import { getWorkspace } from '@/lib/workspaces/server';
 
 export const metadata: Metadata = { title: 'Workspace' };
@@ -47,13 +46,7 @@ export default async function WorkspaceOverviewPage({
               {workspace.memberCount}
             </Link>,
           ],
-          [
-            'Projects',
-            <span key="p" className="flex items-center gap-2">
-              {workspace.projectCount}
-              <StatusBadge tone="neutral" label="Preview" dot={false} />
-            </span>,
-          ],
+          ['Projects', workspace.projectCount],
           ['Type', workspace.type === 'PERSONAL' ? 'Personal' : 'Team'],
           ['Created', dateFormat.format(new Date(workspace.createdAt))],
         ].map(([label, value], index) => (

@@ -12,8 +12,6 @@ const PROTECTED = [
   '/workspaces/0190f5a2-0000-7000-8000-000000000000/settings',
   '/projects',
   '/members',
-  '/audit-logs',
-  '/integrations',
   '/notifications',
   '/settings/profile',
   '/settings/security',

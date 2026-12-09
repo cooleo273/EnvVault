@@ -31,11 +31,6 @@ function NavLink({
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span className="truncate">{item.label}</span>
-      {item.status === 'preview' ? (
-        <span className="ml-auto text-2xs text-muted-foreground" title="Not connected yet">
-          Preview
-        </span>
-      ) : null}
     </Link>
   );
 }

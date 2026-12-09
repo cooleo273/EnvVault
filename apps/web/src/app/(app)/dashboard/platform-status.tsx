@@ -8,8 +8,6 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
   '/workspaces': 'Tenants that own projects, members, roles and encryption keys.',
   '/projects': 'Applications and their custom environments.',
   '/members': 'Invitations, workspace roles and project access.',
-  '/audit-logs': 'Append-only record of every access and change.',
-  '/integrations': 'Sync configuration to CI/CD and cloud platforms.',
   '/notifications': 'Invitations, approvals and rotation reminders.',
 };
 
@@ -96,11 +94,6 @@ export async function PlatformStatus() {
                       {MODULE_DESCRIPTIONS[item.href]}
                     </span>
                   </span>
-                  {item.status === 'live' ? (
-                    <StatusBadge tone="success" label="Live" dot={false} />
-                  ) : (
-                    <StatusBadge tone="neutral" label="Preview" dot={false} />
-                  )}
                   <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
                 </Link>
               </li>

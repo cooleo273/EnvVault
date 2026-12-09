@@ -17,7 +17,6 @@ const PROTECTED = [
   '/projects',
   '/settings',
   '/settings/security',
-  '/audit-logs',
 ];
 
 test.describe('registration and email verification', () => {

@@ -35,24 +35,20 @@ describe('AppSidebar', () => {
     expect(screen.getByRole('link', { name: /Workspaces/ })).not.toHaveAttribute('aria-current');
   });
 
-  it('labels modules that are not connected yet', () => {
+  it('links only to pages that exist', () => {
     render(<AppSidebar />);
-    expect(
-      within(screen.getByRole('link', { name: /Audit Logs/ })).getByText('Preview'),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('link', { name: /Overview/ })).queryByText('Preview'),
-    ).toBeNull();
+    expect(screen.queryByRole('link', { name: /Audit Logs/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Integrations/ })).toBeNull();
+    expect(screen.queryByText('Preview')).toBeNull();
   });
 });
 
 describe('PageHeader', () => {
-  it('renders breadcrumbs, a single h1, status and actions', () => {
+  it('renders breadcrumbs, a single h1 and actions', () => {
     render(
       <PageHeader
         title="Projects"
         description="Applications in this workspace."
-        status="preview"
         breadcrumbs={[{ label: 'Overview', href: '/dashboard' }, { label: 'Projects' }]}
         actions={<Button>New project</Button>}
       />,
@@ -64,7 +60,6 @@ describe('PageHeader', () => {
     );
     expect(within(breadcrumb).getByText('Projects')).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByText('Preview')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New project' })).toBeInTheDocument();
   });
 });
