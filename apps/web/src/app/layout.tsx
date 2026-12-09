@@ -6,7 +6,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'EnvVault — Secrets & environment management',
+    default: 'EnvVault: secrets and environment management',
     template: '%s · EnvVault',
   },
   description:

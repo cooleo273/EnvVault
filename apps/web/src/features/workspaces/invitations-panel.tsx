@@ -158,7 +158,7 @@ export function InvitationsPanel({
       id: 'invitedBy',
       header: 'Invited by',
       hideBelow: 'lg',
-      cell: (row) => row.invitedBy?.displayName ?? row.invitedBy?.email ?? '—',
+      cell: (row) => row.invitedBy?.displayName ?? row.invitedBy?.email ?? 'Unknown',
     },
     {
       id: 'actions',

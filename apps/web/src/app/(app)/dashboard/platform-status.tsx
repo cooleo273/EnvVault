@@ -56,7 +56,7 @@ export async function PlatformStatus() {
           </StatusRow>
           <StatusRow label="Database">{databaseBadge}</StatusRow>
           <StatusRow label="API version">
-            <span className="font-mono text-xs">{status.version ?? '—'}</span>
+            <span className="font-mono text-xs">{status.version ?? 'Unknown'}</span>
           </StatusRow>
           <StatusRow label="Endpoint">
             <span className="font-mono text-xs break-all">{status.apiOrigin}</span>

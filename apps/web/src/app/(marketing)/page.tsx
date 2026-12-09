@@ -19,7 +19,7 @@ const CAPABILITIES = [
     icon: Layers,
     title: 'Workspaces, projects & environments',
     description:
-      'Organise configuration by workspace and project, with as many custom environments as you need — Development, QA, Staging, Production and beyond.',
+      'Organise configuration by workspace and project, with as many custom environments as you need: Development, QA, Staging, Production and beyond.',
   },
   {
     icon: LockKeyhole,
@@ -55,10 +55,10 @@ const CAPABILITIES = [
 
 const SECURITY_PRINCIPLES = [
   'Secrets are encrypted before they are stored; plaintext values are never persisted.',
-  'Encryption root keys live in a managed KMS — never in the application database.',
+  'Encryption root keys live in a managed KMS, never in the application database.',
   'Secrets, credentials and request bodies are never written to logs.',
   'The browser is untrusted: all authorization decisions are made by the API.',
-  'Authentication relies on proven, standard protocols — no home-grown cryptography.',
+  'Authentication relies on proven, standard protocols, with no cryptography of our own invention.',
 ];
 
 const ROADMAP = [
@@ -115,7 +115,7 @@ export default function HomePage() {
             </h1>
             <p className="max-w-xl text-lg text-pretty text-muted-foreground">
               EnvVault is a centralized platform for managing environment variables and secrets
-              across your projects, environments and teams — encrypted, versioned and audited.
+              across your projects, environments and teams: encrypted, versioned and audited.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg">

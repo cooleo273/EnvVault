@@ -16,7 +16,7 @@ const columns: DataTableColumn<Row>[] = [
     header: 'Count',
     align: 'end',
     sortValue: (r) => r.count,
-    cell: (r) => r.count ?? '—',
+    cell: (r) => r.count ?? 'None',
   },
   { id: 'static', header: 'Static', cell: () => 'x' },
 ];
@@ -109,12 +109,12 @@ describe('DataTable', () => {
       />,
     );
     expect(bodyRowNames()).toHaveLength(25);
-    expect(screen.getByText('1–25 of 300')).toBeInTheDocument();
+    expect(screen.getByText('1 to 25 of 300')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Next page' }));
     expect(bodyRowNames()[0]).toBe('item 26');
     await user.click(screen.getByRole('button', { name: 'Last page' }));
-    expect(screen.getByText('276–300 of 300')).toBeInTheDocument();
+    expect(screen.getByText('276 to 300 of 300')).toBeInTheDocument();
   });
 
   it('renders loading, error and empty states instead of the table', () => {

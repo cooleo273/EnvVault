@@ -23,17 +23,17 @@ export default async function ProfileSettingsPage() {
       >
         <dl className="grid gap-3 text-sm sm:grid-cols-[10rem_1fr]">
           <dt className="text-muted-foreground">EnvVault user ID</dt>
-          <dd className="font-mono text-xs break-all">{me?.user.id ?? '—'}</dd>
+          <dd className="font-mono text-xs break-all">{me?.user.id ?? 'Unknown'}</dd>
           <dt className="text-muted-foreground">Member since</dt>
           <dd>
             {me
               ? new Intl.DateTimeFormat('en', { dateStyle: 'long' }).format(
                   new Date(me.user.createdAt),
                 )
-              : '—'}
+              : 'Unknown'}
           </dd>
           <dt className="text-muted-foreground">Workspaces</dt>
-          <dd>{me ? me.workspaces.length : '—'}</dd>
+          <dd>{me ? me.workspaces.length : 'Unknown'}</dd>
         </dl>
       </SettingsSection>
 
