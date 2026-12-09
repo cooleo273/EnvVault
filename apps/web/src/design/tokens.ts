@@ -164,8 +164,11 @@ export const STATUS_TONE_CLASSES: Record<Tone, { badge: string; dot: string; ico
  * Type scale (documented here, applied with Tailwind utilities):
  * - Page title:     text-xl font-semibold tracking-tight
  * - Section title:  text-sm font-semibold
- * - Body / tables:  text-sm
- * - Captions/meta:  text-xs text-muted-foreground
+ * - Content:        text-sm (14 px). Body, table cells, descriptions, field help,
+ *                   errors and values a person reads or edits.
+ * - Metadata:       text-xs (12 px) text-muted-foreground. Timestamps, ids, slugs,
+ *                   counts, column headers and field labels. Never a sentence a
+ *                   person needs in order to act.
  * - Badges:         text-2xs font-medium
  * - Identifiers:    font-mono (keys, slugs, permission names)
  */

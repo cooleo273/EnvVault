@@ -456,11 +456,11 @@ export function CredentialLifecycle({
                         label={ROTATION_STATUS[rotation.status].label}
                       />
                     </td>
-                    <td className="py-1.5 pr-3 text-xs">{TRIGGER_LABELS[rotation.trigger]}</td>
-                    <td className="py-1.5 pr-3 text-xs">
+                    <td className="py-1.5 pr-3 text-sm">{TRIGGER_LABELS[rotation.trigger]}</td>
+                    <td className="py-1.5 pr-3 text-sm">
                       {rotation.requestedBy ? personName(rotation.requestedBy) : 'EnvVault'}
                     </td>
-                    <td className="py-1.5 text-xs whitespace-nowrap tabular-nums">
+                    <td className="py-1.5 text-sm whitespace-nowrap tabular-nums">
                       {rotation.newVersion === null
                         ? 'No new version'
                         : `${rotation.previousVersion === null ? 'none' : String(rotation.previousVersion)} to ${String(rotation.newVersion)}`}

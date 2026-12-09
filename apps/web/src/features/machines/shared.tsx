@@ -170,7 +170,7 @@ export function CredentialReveal({
           </>
         ) : null}
       </dl>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         In CI, expose it as <code className="font-mono">ENVVAULT_SERVICE_CREDENTIAL</code> and run{' '}
         <code className="font-mono">envvault run --env &lt;name&gt; -- &lt;command&gt;</code>.
       </p>

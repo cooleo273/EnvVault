@@ -250,7 +250,7 @@ export function VariablesPanel({
       cell: (s) => (
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="flex items-center gap-1.5">
-            <span className="truncate font-mono text-xs font-medium" data-testid="secret-key">
+            <span className="truncate font-mono text-sm font-medium" data-testid="secret-key">
               {s.key}
             </span>
             {s.isRequired ? <StatusBadge tone="neutral" label="Required" dot={false} /> : null}
@@ -260,7 +260,7 @@ export function VariablesPanel({
             ) : null}
           </span>
           {s.description ? (
-            <span className="truncate text-xs text-muted-foreground" title={s.description}>
+            <span className="truncate text-sm text-muted-foreground" title={s.description}>
               {s.description}
             </span>
           ) : null}
@@ -290,7 +290,7 @@ export function VariablesPanel({
       className: 'min-w-56',
       cell: (s) =>
         status === 'deleted' ? (
-          <span className="text-xs text-muted-foreground italic">Deleted</span>
+          <span className="text-sm text-muted-foreground italic">Deleted</span>
         ) : (
           <SecretValueCell
             workspaceId={workspaceId}
@@ -329,9 +329,9 @@ export function VariablesPanel({
       hideBelow: 'md',
       cell: (s) =>
         s.category ? (
-          <span className="text-xs">{s.category}</span>
+          <span className="text-sm">{s.category}</span>
         ) : (
-          <span className="text-xs text-muted-foreground">None</span>
+          <span className="text-sm text-muted-foreground">None</span>
         ),
     },
     {

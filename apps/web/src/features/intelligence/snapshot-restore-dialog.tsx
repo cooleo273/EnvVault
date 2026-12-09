@@ -252,7 +252,7 @@ export function SnapshotRestoreDialog({
                 )}
               </FormField>
               {preview.requiresStepUp ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   This environment is protected; you will be asked for your password.
                 </p>
               ) : null}

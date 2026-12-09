@@ -91,7 +91,7 @@ export function SecretValueCell({
   }
 
   if (!hasValue) {
-    return <span className="text-xs text-muted-foreground italic">Not set</span>;
+    return <span className="text-sm text-muted-foreground italic">Not set</span>;
   }
 
   let icon = <EyeIcon aria-hidden="true" />;
@@ -101,7 +101,7 @@ export function SecretValueCell({
 
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 flex-1 font-mono text-xs">
+      <span className="min-w-0 flex-1 font-mono text-sm">
         {revealed ? (
           <code
             data-testid="secret-value"

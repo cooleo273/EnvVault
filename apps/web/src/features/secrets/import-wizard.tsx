@@ -334,7 +334,7 @@ export function ImportWizard({
                 data-1p-ignore
                 data-lpignore="true"
                 placeholder={'DATABASE_URL="postgres://…"\nLOG_LEVEL=info'}
-                className={cn('font-mono text-xs', !showContent && 'secret-input-hidden')}
+                className={cn('font-mono text-sm', !showContent && 'secret-input-hidden')}
                 onChange={(e) => {
                   setContent(e.target.value);
                   setSourceName(null);
@@ -364,7 +364,7 @@ export function ImportWizard({
             )}
           </FormField>
           {isProtected ? (
-            <p className="text-xs text-warning">
+            <p className="text-sm text-warning">
               This environment is protected. Importing needs a direct Secret writer grant here.
             </p>
           ) : null}
@@ -387,7 +387,7 @@ export function ImportWizard({
               ))}
           </ul>
           {!preview.compared ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Existing values were not compared, because you cannot read values here
               {isProtected ? ' without confirming your password' : ''}. They show as Exists.
             </p>
@@ -458,11 +458,11 @@ export function ImportWizard({
                   const issue = issues[entry.key];
                   return (
                     <tr key={id} className="border-t align-top" data-testid="import-entry">
-                      <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums">
+                      <td className="px-3 py-2 text-sm text-muted-foreground tabular-nums">
                         {entry.line}
                       </td>
                       <th scope="row" className="px-3 py-2 text-left font-normal">
-                        <span className="font-mono text-xs break-all">{entry.key}</span>
+                        <span className="font-mono text-sm break-all">{entry.key}</span>
                         {(entry.problem ?? issue) ? (
                           <span className="block text-xs text-danger">
                             {issue ?? entry.problem}
@@ -476,10 +476,10 @@ export function ImportWizard({
                           dot={false}
                         />
                       </td>
-                      <td className="hidden px-3 py-2 text-xs sm:table-cell">
+                      <td className="hidden px-3 py-2 text-sm sm:table-cell">
                         {SECRET_TYPE_LABELS[entry.type]}
                       </td>
-                      <td className="hidden px-3 py-2 text-right text-xs text-muted-foreground tabular-nums sm:table-cell">
+                      <td className="hidden px-3 py-2 text-right text-sm text-muted-foreground tabular-nums sm:table-cell">
                         {bytes.format(entry.valueBytes)}
                       </td>
                       <td className="px-3 py-2">
@@ -511,7 +511,7 @@ export function ImportWizard({
             </table>
           </div>
           {preview.ignoredLines.length > 0 ? (
-            <details className="text-xs text-muted-foreground">
+            <details className="text-sm text-muted-foreground">
               <summary className="cursor-pointer">
                 {preview.ignoredLines.length}{' '}
                 {preview.ignoredLines.length === 1 ? 'line was' : 'lines were'} not understood and

@@ -58,7 +58,7 @@ export function RevealedValue({ label, value }: { label: string; value: string }
       aria-label={label}
       className="flex items-start gap-2 rounded-md border bg-surface px-3 py-2"
     >
-      <span className="min-w-0 flex-1 py-1 font-mono text-xs">
+      <span className="min-w-0 flex-1 py-1 font-mono text-sm">
         {shown ? (
           <code className="break-all whitespace-pre-wrap" data-testid="shared-value">
             {value}
@@ -148,7 +148,7 @@ export function SharedValueReveal({
     return (
       <div className="flex flex-col gap-2">
         <RevealedValue label={secretKey} value={share.value} />
-        <p className="text-xs text-muted-foreground" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           {retrievalsLeft(remaining)} The value leaves this page after a minute, or as soon as you
           switch away.
         </p>
@@ -175,7 +175,7 @@ export function SharedValueReveal({
         </p>
       ) : null}
       {opened && !error ? (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="text-sm text-muted-foreground">
           The value was cleared from this page.
         </p>
       ) : null}

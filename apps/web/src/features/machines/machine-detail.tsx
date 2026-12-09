@@ -375,7 +375,7 @@ function CredentialSection({ workspaceId, projectId, identity, credentials, canM
               New credential
             </Button>
             {!usable ? (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Enable the identity to issue credentials.
               </p>
             ) : null}

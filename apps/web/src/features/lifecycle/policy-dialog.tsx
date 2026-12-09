@@ -378,7 +378,7 @@ export function PolicyDialog({
               )}
             </FormField>
             {providers.some((p) => !p.available) ? (
-              <ul aria-label="Unavailable providers" className="text-xs text-muted-foreground">
+              <ul aria-label="Unavailable providers" className="text-sm text-muted-foreground">
                 {providers
                   .filter((p) => !p.available)
                   .map((p) => (
@@ -392,7 +392,7 @@ export function PolicyDialog({
               <fieldset className="flex flex-col gap-3 rounded-md border p-3">
                 <legend className="px-1 text-sm font-medium">Provider settings</legend>
                 {errors.providerConfig ? (
-                  <p role="alert" className="text-xs text-danger">
+                  <p role="alert" className="text-sm text-danger">
                     {errors.providerConfig}
                   </p>
                 ) : null}
@@ -448,7 +448,7 @@ export function PolicyDialog({
               description="Off unless switched on here. Needs a rotation interval or an expiry date."
             />
             {errors.autoRotate ? (
-              <p role="alert" className="text-xs text-danger">
+              <p role="alert" className="text-sm text-danger">
                 {errors.autoRotate}
               </p>
             ) : null}

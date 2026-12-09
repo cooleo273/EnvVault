@@ -139,7 +139,7 @@ export function InheritedVariables({
             : `The base environment is ${base.state}, so nothing is inherited from it.`}
         </p>
       ) : inherited.length === 0 ? (
-        <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+        <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
           Nothing is inherited: the base has no inheritable variables, or this environment defines
           all of them.
         </p>
@@ -156,10 +156,10 @@ export function InheritedVariables({
               <StatusBadge tone="neutral" label={SECRET_TYPE_LABELS[v.meta.type]} dot={false} />
               <InheritedVariableIndicator source="inherited" baseName={baseName} />
               {!v.meta.hasValue ? (
-                <span className="text-xs text-muted-foreground italic">no value</span>
+                <span className="text-sm text-muted-foreground italic">no value</span>
               ) : null}
               {v.meta.description ? (
-                <span className="truncate text-xs text-muted-foreground">{v.meta.description}</span>
+                <span className="truncate text-sm text-muted-foreground">{v.meta.description}</span>
               ) : null}
               {canOverride ? (
                 <span className="ml-auto">

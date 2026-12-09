@@ -65,12 +65,12 @@ export function FormField({
         ...(required ? { required: true } : {}),
       })}
       {description ? (
-        <p id={descriptionId} className="text-xs text-muted-foreground">
+        <p id={descriptionId} className="text-sm text-muted-foreground">
           {description}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} className="text-xs text-danger">
+        <p id={errorId} className="text-sm text-danger">
           {error}
         </p>
       ) : null}

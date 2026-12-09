@@ -148,7 +148,7 @@ export function ReadinessReport({
         </div>
       </div>
       {!canInspectValues && !report.valuesInspected ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Value rules (format, length, pattern, allowed values) need value read access, so they are
           reported as not checked.
         </p>
@@ -172,7 +172,7 @@ export function ReadinessReport({
                   <span className="font-medium">
                     {check.name} <span className="sr-only">: {o.label}</span>
                   </span>
-                  <span className="text-xs text-muted-foreground">{check.detail}</span>
+                  <span className="text-sm text-muted-foreground">{check.detail}</span>
                 </div>
               </li>
             );
@@ -206,7 +206,7 @@ export function ReadinessReport({
                   {issue.key ? <code className="font-mono text-xs">{issue.key}</code> : null}
                   <span>{issue.message}</span>
                 </span>
-                <span className="text-xs text-muted-foreground">{issue.remediation}</span>
+                <span className="text-sm text-muted-foreground">{issue.remediation}</span>
               </li>
             ))}
           </ul>

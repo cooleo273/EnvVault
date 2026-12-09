@@ -61,7 +61,7 @@ export function SwitchField({
           {label}
         </label>
         {description ? (
-          <span id={`${id}-description`} className="text-xs text-muted-foreground">
+          <span id={`${id}-description`} className="text-sm text-muted-foreground">
             {description}
           </span>
         ) : null}

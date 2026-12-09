@@ -120,7 +120,7 @@ export function Approvals({
                 {a.approvals} of {a.requiredApprovals} approvals · expires {utc(a.expiresAt)}
               </p>
               {a.summary.keys.length > 0 ? (
-                <details className="text-xs">
+                <details className="text-sm">
                   <summary className="cursor-pointer">
                     {a.summary.keys.length}
                     {a.summary.truncated ? ' or more' : ''} variables would change

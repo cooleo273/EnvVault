@@ -455,7 +455,7 @@ export function TemporaryAccess({
       id: 'environment',
       header: 'Environment',
       cell: (grant) => (
-        <span className="flex flex-col text-xs">
+        <span className="flex flex-col text-sm">
           <span className="flex items-center gap-1">
             {grant.environment.name}
             {grant.environment.isProtected ? (
@@ -474,13 +474,13 @@ export function TemporaryAccess({
       header: 'Reason',
       hideBelow: 'md',
       className: 'max-w-64',
-      cell: (grant) => <span className="text-xs break-words">{grant.reason}</span>,
+      cell: (grant) => <span className="text-sm break-words">{grant.reason}</span>,
     },
     {
       id: 'grantedBy',
       header: 'Granted by',
       hideBelow: 'lg',
-      cell: (grant) => <span className="text-xs">{personName(grant.grantedBy)}</span>,
+      cell: (grant) => <span className="text-sm">{personName(grant.grantedBy)}</span>,
     },
     {
       id: 'remaining',

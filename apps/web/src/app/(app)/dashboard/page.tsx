@@ -43,7 +43,7 @@ function QuickLink({
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium">{title}</span>
-          <span className="truncate text-xs text-muted-foreground">{description}</span>
+          <span className="truncate text-sm text-muted-foreground">{description}</span>
         </span>
         <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
       </Link>

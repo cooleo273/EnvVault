@@ -838,7 +838,7 @@ function SyncDialog({
                 key={item.key}
                 className="flex flex-col gap-0.5 px-3 py-1.5 sm:flex-row sm:justify-between"
               >
-                <span className="break-all font-mono text-xs">{item.key}</span>
+                <span className="break-all font-mono text-sm">{item.key}</span>
                 <span className="text-xs text-muted-foreground">
                   {ACTION_LABELS[item.action]}
                   {item.conflict ? `: ${CONFLICT_LABELS[item.conflict] ?? item.conflict}` : ''}
@@ -935,7 +935,7 @@ function SyncResult({ job }: { job: SyncJob }) {
       >
         {job.items.map((item) => (
           <li key={item.key} className="flex items-center justify-between gap-2 px-3 py-1.5">
-            <span className="break-all font-mono text-xs">{item.key}</span>
+            <span className="break-all font-mono text-sm">{item.key}</span>
             <StatusBadge
               tone={OUTCOME_TONES[item.outcome] ?? 'neutral'}
               label={`${item.outcome.replace('_', ' ')}${item.errorCode ? ` (${item.errorCode})` : ''}`}

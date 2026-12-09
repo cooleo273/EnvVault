@@ -78,7 +78,7 @@ function SchemaFields({ schema, depth = 0 }: { schema: Schema; depth?: number })
               ) : null}
             </div>
             {child.description ? (
-              <p className="text-xs text-muted-foreground">{child.description}</p>
+              <p className="text-sm text-muted-foreground">{child.description}</p>
             ) : null}
             {depth < 3 && nested?.properties ? (
               <SchemaFields schema={nested} depth={depth + 1} />
@@ -198,7 +198,7 @@ function OperationDetail({ operation }: { operation: Operation }) {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Errors use one envelope:{' '}
           <code className="font-mono">
             {'{ error: { statusCode, code, message, requestId, issues } }'}
@@ -235,7 +235,7 @@ function OperationDetail({ operation }: { operation: Operation }) {
             <code>{current.code}</code>
           </pre>
         ) : null}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Placeholders only. Keep tokens in environment variables or a secrets manager; this page
           never uses or stores your credentials.
         </p>

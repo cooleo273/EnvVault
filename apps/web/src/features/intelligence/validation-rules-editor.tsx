@@ -439,7 +439,7 @@ export function ValidationRulesEditor({
         </ul>
       )}
       {dirty ? (
-        <p role="status" className="mt-2 text-xs text-warning">
+        <p role="status" className="mt-2 text-sm text-warning">
           Unsaved changes.
         </p>
       ) : null}

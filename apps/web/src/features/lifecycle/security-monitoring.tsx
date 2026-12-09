@@ -79,10 +79,10 @@ function SeriesTable({ title, series }: { title: string; series: SecuritySummary
         </span>
       </div>
       {rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground">None recorded in this period.</p>
+        <p className="text-sm text-muted-foreground">None recorded in this period.</p>
       ) : (
         <div className="max-h-56 overflow-y-auto" tabIndex={0} role="region" aria-label={title}>
-          <table className="w-full border-collapse text-xs">
+          <table className="w-full border-collapse text-sm">
             <caption className="sr-only">{title} per day. Days without any are not listed.</caption>
             <thead className="sr-only">
               <tr>
@@ -579,7 +579,7 @@ export function SecurityMonitoring({
       hideBelow: 'md',
       cell: (alert) =>
         alert.project ? (
-          <span className="flex flex-col text-xs">
+          <span className="flex flex-col text-sm">
             <span className="flex items-center gap-1">
               {alert.environment?.name ?? 'Whole project'}
               {alert.environment?.isProtected ? <ProtectedMark /> : null}
@@ -595,7 +595,7 @@ export function SecurityMonitoring({
       header: 'Assigned to',
       hideBelow: 'lg',
       cell: (alert) => (
-        <span className="text-xs">
+        <span className="text-sm">
           {alert.assignee ? (
             personName(alert.assignee)
           ) : (

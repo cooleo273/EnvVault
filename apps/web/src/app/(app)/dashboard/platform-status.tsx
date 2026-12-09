@@ -68,7 +68,7 @@ export async function PlatformStatus() {
           </StatusRow>
         </dl>
         {status.reachable ? null : (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Start the API with <code className="font-mono">pnpm dev:api</code> and reload this page.
           </p>
         )}

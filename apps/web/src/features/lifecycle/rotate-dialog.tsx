@@ -321,14 +321,14 @@ export function RotateDialog({
                   ))}
                 </ul>
                 {unauthorized.length > 0 ? (
-                  <p role="alert" className="text-xs text-danger">
+                  <p role="alert" className="text-sm text-danger">
                     Untick the targets you cannot synchronise. The request is refused while they are
                     included.
                   </p>
                 ) : null}
               </fieldset>
             ) : (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 No deployment targets are synchronised by this rotation.
               </p>
             )}
@@ -341,7 +341,7 @@ export function RotateDialog({
               />
             ) : null}
             {errors.reviewerIds ? (
-              <p role="alert" className="text-xs text-danger">
+              <p role="alert" className="text-sm text-danger">
                 {errors.reviewerIds}
               </p>
             ) : null}

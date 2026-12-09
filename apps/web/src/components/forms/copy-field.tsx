@@ -52,7 +52,7 @@ export function CopyField({ label, value, description, className }: CopyFieldPro
           onFocus={(event) => {
             event.currentTarget.select();
           }}
-          className="focus-ring h-control min-w-0 flex-1 rounded-md border border-input bg-surface-muted px-3 font-mono text-xs"
+          className="focus-ring h-control min-w-0 flex-1 rounded-md border border-input bg-surface-muted px-3 font-mono text-sm"
           {...(description ? { 'aria-describedby': `${id}-description` } : {})}
         />
         <Button
@@ -67,7 +67,7 @@ export function CopyField({ label, value, description, className }: CopyFieldPro
         </Button>
       </div>
       {description ? (
-        <p id={`${id}-description`} className="text-xs text-muted-foreground">
+        <p id={`${id}-description`} className="text-sm text-muted-foreground">
           {description}
         </p>
       ) : null}

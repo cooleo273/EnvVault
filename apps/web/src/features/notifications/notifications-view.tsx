@@ -98,7 +98,7 @@ export function NotificationsView({
                     n.title
                   )}
                 </span>
-                {n.body ? <span className="text-xs text-muted-foreground">{n.body}</span> : null}
+                {n.body ? <span className="text-sm text-muted-foreground">{n.body}</span> : null}
                 <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   {utc(n.createdAt)}
                   {n.readAt ? null : (

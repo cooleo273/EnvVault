@@ -220,7 +220,7 @@ export function ProjectMemberManager({
                 </Button>
               </form>
             ) : (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Everyone in the workspace is already a member. Invite people to the workspace to add
                 more.
               </p>
@@ -255,7 +255,7 @@ export function ProjectMemberManager({
           {roles.map((r) => (
             <div key={r.key} className="flex flex-col gap-0.5">
               <dt className="font-medium">{r.name}</dt>
-              <dd className="text-xs text-muted-foreground">{r.description}</dd>
+              <dd className="text-sm text-muted-foreground">{r.description}</dd>
             </div>
           ))}
         </dl>

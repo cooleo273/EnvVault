@@ -170,7 +170,7 @@ export function SharesList({
       header: 'Variable',
       isRowHeader: true,
       cell: (share) => (
-        <span className="font-mono text-xs font-medium">
+        <span className="font-mono text-sm font-medium">
           {share.secret.key}
           <span className="ml-1.5 font-normal text-muted-foreground">v{share.version}</span>
         </span>
@@ -196,7 +196,7 @@ export function SharesList({
       id: 'expires',
       header: 'Expires',
       hideBelow: 'md',
-      cell: (share) => <span className="text-xs whitespace-nowrap">{when(share.expiresAt)}</span>,
+      cell: (share) => <span className="text-sm whitespace-nowrap">{when(share.expiresAt)}</span>,
     },
     {
       id: 'createdBy',

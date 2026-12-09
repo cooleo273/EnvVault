@@ -154,7 +154,7 @@ export function IntegrationDashboard({
                   <td className="px-3 py-2">
                     <StatusBadge tone={HEALTH[c.health].tone} label={HEALTH[c.health].label} />
                   </td>
-                  <td className="px-3 py-2 text-xs">
+                  <td className="px-3 py-2 text-sm">
                     {c.mappings.length === 0 ? (
                       <span className="text-muted-foreground">None</span>
                     ) : (
@@ -167,9 +167,9 @@ export function IntegrationDashboard({
                       </ul>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-xs">{utc(c.lastSuccessfulSyncAt)}</td>
-                  <td className="px-3 py-2 text-xs">{utc(c.lastFailedSyncAt)}</td>
-                  <td className="px-3 py-2 text-right text-xs tabular-nums">
+                  <td className="px-3 py-2 text-sm">{utc(c.lastSuccessfulSyncAt)}</td>
+                  <td className="px-3 py-2 text-sm">{utc(c.lastFailedSyncAt)}</td>
+                  <td className="px-3 py-2 text-right text-sm tabular-nums">
                     {c.pendingJobs + c.pendingApprovals}
                   </td>
                 </tr>
@@ -191,7 +191,7 @@ export function IntegrationDashboard({
                   href={`${base}/jobs/${job.id}`}
                   className="focus-ring flex flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-muted"
                 >
-                  <span className="text-xs">
+                  <span className="text-sm">
                     {job.rule?.name ?? TRIGGER_LABELS[job.trigger]} · {utc(job.createdAt)}
                   </span>
                   <StatusBadge

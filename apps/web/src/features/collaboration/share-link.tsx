@@ -167,7 +167,7 @@ export function ShareLink({ apiUrl, signedIn }: { apiUrl: string; signedIn: bool
     return share ? (
       <div className="flex flex-col gap-3">
         <RevealedValue label={share.key} value={share.value} />
-        <p className="text-xs text-muted-foreground" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           {retrievalsLeft(view.remaining)} Copy the value now: it leaves this page after a minute,
           or as soon as you switch away, and it is not stored anywhere in this browser.
         </p>

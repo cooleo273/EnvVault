@@ -56,11 +56,11 @@ export function WorkspaceSwitcher({
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
         {unavailable ? (
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
+          <p className="px-2 pb-2 text-sm text-muted-foreground">
             Your workspaces could not be loaded. Refresh the page to try again.
           </p>
         ) : workspaces.length === 0 ? (
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
+          <p className="px-2 pb-2 text-sm text-muted-foreground">
             You don’t belong to any workspace yet.
           </p>
         ) : (

@@ -99,7 +99,7 @@ function Conditions({ binding }: { binding: OidcTrustBinding }) {
     ['Expires', when(binding.expiresAt)],
   ];
   return (
-    <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-xs sm:grid-cols-[11rem_1fr]">
+    <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-sm sm:grid-cols-[11rem_1fr]">
       {facts.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>
@@ -396,7 +396,7 @@ function Attempts({ state, onClose }: { state: AttemptsState | null; onClose: ()
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No attempts yet.</p>
       ) : (
-        <ul className="flex max-h-96 flex-col divide-y overflow-auto text-xs" aria-label="Attempts">
+        <ul className="flex max-h-96 flex-col divide-y overflow-auto text-sm" aria-label="Attempts">
           {items.map((a) => (
             <li key={a.id} className="flex flex-col gap-0.5 py-2">
               <span className="flex items-center gap-2">
@@ -710,7 +710,7 @@ function CreateBindingForm({
             ))
           )}
           {errors.environmentIds ? (
-            <span className="text-xs text-danger">{errors.environmentIds}</span>
+            <span className="text-sm text-danger">{errors.environmentIds}</span>
           ) : null}
         </fieldset>
         {problems.length > 0 ? (

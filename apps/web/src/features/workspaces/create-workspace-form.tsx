@@ -82,7 +82,7 @@ export function WorkspaceTypePicker({
               <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium">{type.label}</span>
-                <span className="text-xs text-muted-foreground">{type.description}</span>
+                <span className="text-sm text-muted-foreground">{type.description}</span>
               </span>
             </label>
           );

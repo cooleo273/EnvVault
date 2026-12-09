@@ -206,7 +206,7 @@ export function EnvironmentForm(props: Props) {
             value={values.expectedKeys}
             rows={4}
             disabled={disabled}
-            className="font-mono text-xs"
+            className="font-mono text-sm"
             spellCheck={false}
             onChange={(e) => {
               set('expectedKeys', e.target.value);

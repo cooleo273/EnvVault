@@ -124,7 +124,7 @@ export function DriftReport({
                         dot={false}
                       />
                     </td>
-                    <td className="px-3 py-2 text-xs">
+                    <td className="px-3 py-2 text-sm">
                       {row.fields.length > 0 ? (
                         <span>
                           Changed: {row.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}

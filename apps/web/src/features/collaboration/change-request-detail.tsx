@@ -551,7 +551,7 @@ export function ChangeRequestDetail({
           <p className="max-w-3xl text-sm break-words whitespace-pre-wrap">{request.description}</p>
         ) : null}
         {viewer.hasDecided ? (
-          <p className="text-xs text-muted-foreground">You already reviewed this revision.</p>
+          <p className="text-sm text-muted-foreground">You already reviewed this revision.</p>
         ) : null}
       </div>
 
@@ -603,7 +603,7 @@ export function ChangeRequestDetail({
                       label={verb}
                       dot={false}
                     />
-                    <span className="font-mono text-xs font-medium">{item.key}</span>
+                    <span className="font-mono text-sm font-medium">{item.key}</span>
                   </span>
                   {facts.length > 0 ? (
                     <span className="text-xs text-muted-foreground">{facts.join(' · ')}</span>
@@ -612,7 +612,7 @@ export function ChangeRequestDetail({
               );
             })}
           </ul>
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-3 text-sm text-muted-foreground">
             Proposed values are encrypted when the request is created and are never shown, not even
             to reviewers.
           </p>
@@ -643,7 +643,7 @@ export function ChangeRequestDetail({
               </>
             ) : null}
           </dl>
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-3 text-sm text-muted-foreground">
             Approving releases the rotation: the replacement is created or was supplied by the
             requester, stored as a new version, and never shown to anyone, reviewers included.
           </p>
@@ -682,7 +682,7 @@ export function ChangeRequestDetail({
             <dt className="text-muted-foreground">Reason</dt>
             <dd className="break-words whitespace-pre-wrap">{request.access.reason}</dd>
           </dl>
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-3 text-sm text-muted-foreground">
             Approving grants this access straight away. It ends by itself after the duration.
           </p>
         </Section>

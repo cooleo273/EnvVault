@@ -541,7 +541,7 @@ function CreateMachineWizard({
                 {label}
               </label>
             ))}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Scopes narrow what the grants allow; they never add to them. Write, export and
               administration are not possible for machines.
             </p>

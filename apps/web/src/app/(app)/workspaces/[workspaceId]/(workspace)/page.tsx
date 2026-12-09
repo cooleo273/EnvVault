@@ -67,7 +67,7 @@ export default async function WorkspaceOverviewPage({
             {workspace.role.name === 'Admin' || workspace.role.name === 'Owner' ? 'an' : 'a'}{' '}
             <strong className="font-medium">{workspace.role.name}</strong> of this workspace.
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Workspace roles never grant access to secret values. Project and environment access is
             granted separately once projects are available.
           </p>

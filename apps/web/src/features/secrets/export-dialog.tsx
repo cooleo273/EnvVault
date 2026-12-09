@@ -203,7 +203,7 @@ export function ExportDialog({
               </label>
             </fieldset>
           ) : (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Every variable with a value is exported.
             </p>
           )}

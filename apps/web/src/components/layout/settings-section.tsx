@@ -58,7 +58,7 @@ export function SettingsRow({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex flex-col gap-0.5">
         <p className="text-sm font-medium">{title}</p>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
       <div className="shrink-0">{action}</div>
     </div>

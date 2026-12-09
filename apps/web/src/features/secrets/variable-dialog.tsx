@@ -271,7 +271,7 @@ export function VariableDialog({
 
   const multiline = MULTILINE_TYPES.has(draft.type);
   const valueHidden = !showValue;
-  const valueControlClass = cn('font-mono text-xs', valueHidden && 'secret-input-hidden');
+  const valueControlClass = cn('font-mono text-sm', valueHidden && 'secret-input-hidden');
 
   if (proposal) {
     return (
@@ -453,7 +453,7 @@ export function VariableDialog({
                       autoComplete="new-password"
                       data-1p-ignore
                       data-lpignore="true"
-                      className="font-mono text-xs"
+                      className="font-mono text-sm"
                       onChange={(e) => {
                         patch({ value: e.target.value });
                       }}

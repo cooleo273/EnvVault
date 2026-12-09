@@ -135,7 +135,7 @@ export function InheritanceSettings({
             {current.summary.local} defined here
           </p>
         ) : null}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Only one level is supported: a base cannot inherit from another environment, and an
           environment other environments inherit from cannot get a base. Protected and archived
           environments cannot be a base.

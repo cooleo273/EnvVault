@@ -108,7 +108,7 @@ export function ProjectCard({
         </div>
       </div>
       {project.description ? (
-        <p className="line-clamp-2 text-xs text-muted-foreground">{project.description}</p>
+        <p className="line-clamp-2 text-sm text-muted-foreground">{project.description}</p>
       ) : null}
       <div className="mt-auto flex flex-wrap items-center gap-2">
         {project.status === 'ARCHIVED' ? (
@@ -358,10 +358,10 @@ export function ProjectBrowser({
                   <td className="hidden px-4 py-2 md:table-cell">
                     <Meta project={p} />
                   </td>
-                  <td className="hidden px-4 py-2 text-xs sm:table-cell">
+                  <td className="hidden px-4 py-2 text-sm sm:table-cell">
                     <AccessLabel project={p} />
                   </td>
-                  <td className="hidden px-4 py-2 text-xs text-muted-foreground lg:table-cell">
+                  <td className="hidden px-4 py-2 text-sm text-muted-foreground lg:table-cell">
                     {ago(p.updatedAt)}
                   </td>
                   <td className="px-2 py-2">

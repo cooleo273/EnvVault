@@ -59,7 +59,7 @@ const columns: DataTableColumn<ApprovalInboxItem>[] = [
       item.source === 'workspace_request' ? (
         <span className="text-xs text-muted-foreground">Whole workspace</span>
       ) : (
-        <span className="flex flex-col text-xs">
+        <span className="flex flex-col text-sm">
           <span className="flex items-center gap-1">
             {item.environment.name}
             {item.environment.isProtected ? (
@@ -77,13 +77,13 @@ const columns: DataTableColumn<ApprovalInboxItem>[] = [
     id: 'requester',
     header: 'Requested by',
     hideBelow: 'md',
-    cell: (item) => <span className="text-xs">{personName(item.requestedBy)}</span>,
+    cell: (item) => <span className="text-sm">{personName(item.requestedBy)}</span>,
   },
   {
     id: 'approvals',
     header: 'Approvals',
     cell: (item) => (
-      <span className="text-xs whitespace-nowrap tabular-nums">
+      <span className="text-sm whitespace-nowrap tabular-nums">
         {item.approvals} of {item.requiredApprovals}
       </span>
     ),

@@ -142,14 +142,14 @@ export function JobHistory({
                       />
                     </Link>
                   </td>
-                  <td className="px-3 py-2 text-xs">
+                  <td className="px-3 py-2 text-sm">
                     {names.get(job.environmentId) ?? 'Removed environment'}
                   </td>
-                  <td className="px-3 py-2 text-xs">
+                  <td className="px-3 py-2 text-sm">
                     {job.rule ? job.rule.name : TRIGGER_LABELS[job.trigger]}
                   </td>
-                  <td className="px-3 py-2 text-xs">{outcome(job)}</td>
-                  <td className="px-3 py-2 text-xs">{utc(job.createdAt)}</td>
+                  <td className="px-3 py-2 text-sm">{outcome(job)}</td>
+                  <td className="px-3 py-2 text-sm">{utc(job.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -252,7 +252,7 @@ export function JobDetail({
         <ul className="divide-y rounded-md border text-sm" aria-label="Variables">
           {job.items.map((item) => (
             <li key={item.key} className="flex items-center justify-between gap-2 px-3 py-1.5">
-              <span className="break-all font-mono text-xs">{item.key}</span>
+              <span className="break-all font-mono text-sm">{item.key}</span>
               <StatusBadge
                 tone={OUTCOME_TONES[item.outcome] ?? 'neutral'}
                 label={`${item.outcome.replace('_', ' ')}${item.errorCode ? ` (${item.errorCode})` : ''}`}

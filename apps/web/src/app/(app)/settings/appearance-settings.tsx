@@ -30,7 +30,7 @@ function ChoiceGroup<T extends string>({
     <fieldset className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex flex-col gap-1">
         <legend className="text-sm font-medium">{legend}</legend>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       <div className="inline-flex w-fit rounded-md border bg-surface-muted p-0.5">
         {choices.map((choice) => (

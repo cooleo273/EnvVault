@@ -151,7 +151,7 @@ export function LifecycleDashboard({
             entry.environment.id,
             entry.secret.id,
           )}
-          className="focus-ring rounded-sm font-mono text-xs font-medium break-all hover:underline"
+          className="focus-ring rounded-sm font-mono text-sm font-medium break-all hover:underline"
         >
           {entry.secret.key}
         </Link>
@@ -161,13 +161,13 @@ export function LifecycleDashboard({
       id: 'project',
       header: 'Project',
       hideBelow: 'md',
-      cell: (entry) => <span className="text-xs">{entry.project.name}</span>,
+      cell: (entry) => <span className="text-sm">{entry.project.name}</span>,
     },
     {
       id: 'environment',
       header: 'Environment',
       cell: (entry) => (
-        <span className="flex items-center gap-1 text-xs">
+        <span className="flex items-center gap-1 text-sm">
           {entry.environment.name}
           {entry.environment.isProtected ? <ProtectedMark /> : null}
         </span>
@@ -197,7 +197,7 @@ export function LifecycleDashboard({
       header: 'Owner',
       hideBelow: 'lg',
       cell: (entry) => (
-        <span className="text-xs">
+        <span className="text-sm">
           {entry.policy?.owner
             ? personName(entry.policy.owner)
             : (entry.policy?.ownerTeam ?? <span className="text-muted-foreground">Not set</span>)}
@@ -209,14 +209,14 @@ export function LifecycleDashboard({
       header: 'Expiry',
       cell: (entry) =>
         entry.policy?.expiresAt ? (
-          <span className="flex flex-col text-xs whitespace-nowrap">
+          <span className="flex flex-col text-sm whitespace-nowrap">
             {day(entry.policy.expiresAt)}
             <span className="text-muted-foreground">
               {formatDaysLeft(entry.policy.expiresAt, at)}
             </span>
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground">Unknown</span>
+          <span className="text-sm text-muted-foreground">Unknown</span>
         ),
     },
     {
@@ -224,7 +224,7 @@ export function LifecycleDashboard({
       header: 'Next rotation',
       hideBelow: 'md',
       cell: (entry) => (
-        <span className="text-xs whitespace-nowrap">
+        <span className="text-sm whitespace-nowrap">
           {entry.policy?.paused ? (
             'Paused'
           ) : entry.policy?.nextRotationAt ? (
@@ -240,7 +240,7 @@ export function LifecycleDashboard({
       header: 'Provider',
       hideBelow: 'lg',
       cell: (entry) => (
-        <span className={cn('text-xs', entry.policy ? '' : 'text-muted-foreground')}>
+        <span className={cn('text-sm', entry.policy ? '' : 'text-muted-foreground')}>
           {providerLabel(entry.policy, providers)}
         </span>
       ),

@@ -67,7 +67,7 @@ const exampleColumns: DataTableColumn<ExampleRow>[] = [
     header: 'Key',
     isRowHeader: true,
     sortValue: (row) => row.key,
-    cell: (row) => <span className="font-mono text-xs">{row.key}</span>,
+    cell: (row) => <span className="font-mono text-sm">{row.key}</span>,
   },
   {
     id: 'environment',

@@ -31,11 +31,11 @@ export function ReviewerPicker({
     <fieldset className="flex flex-col gap-1.5" aria-describedby={`${legendId}-help`}>
       <legend className="text-sm leading-none font-medium">Reviewers</legend>
       {options === null ? (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="text-sm text-muted-foreground">
           Loading reviewers…
         </p>
       ) : options.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Nobody else can review requests for this environment yet. Ask a project admin to grant
           someone the Approver role.
         </p>
@@ -69,7 +69,7 @@ export function ReviewerPicker({
           })}
         </ul>
       )}
-      <p id={`${legendId}-help`} className="text-xs text-muted-foreground">
+      <p id={`${legendId}-help`} className="text-sm text-muted-foreground">
         Optional. The people you choose are notified; anyone allowed to review may still decide.
       </p>
     </fieldset>

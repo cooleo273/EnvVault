@@ -553,7 +553,7 @@ export function RotationDetails({
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-1.5 font-mono text-xs">{target.errorCode ?? ''}</td>
+                      <td className="py-1.5 font-mono text-sm">{target.errorCode ?? ''}</td>
                     </tr>
                   );
                 })}
@@ -604,12 +604,12 @@ export function RotationDetails({
                         label={ATTEMPT_STATUS[attempt.status].label}
                       />
                     </td>
-                    <td className="py-1.5 pr-3 text-xs">{ROTATION_STEP_LABELS[attempt.step]}</td>
-                    <td className="py-1.5 pr-3 font-mono text-xs">{attempt.errorCode ?? ''}</td>
-                    <td className="py-1.5 pr-3 text-xs whitespace-nowrap">
+                    <td className="py-1.5 pr-3 text-sm">{ROTATION_STEP_LABELS[attempt.step]}</td>
+                    <td className="py-1.5 pr-3 font-mono text-sm">{attempt.errorCode ?? ''}</td>
+                    <td className="py-1.5 pr-3 text-sm whitespace-nowrap">
                       {when(attempt.startedAt)}
                     </td>
-                    <td className="py-1.5 text-xs whitespace-nowrap">
+                    <td className="py-1.5 text-sm whitespace-nowrap">
                       {attempt.finishedAt ? when(attempt.finishedAt) : 'Running'}
                     </td>
                   </tr>

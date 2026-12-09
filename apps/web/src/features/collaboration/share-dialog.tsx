@@ -302,7 +302,7 @@ export function ShareDialog({
                     I understand that this link works without signing in
                   </label>
                   {errors.confirmAnonymous ? (
-                    <p role="alert" className="text-xs text-danger">
+                    <p role="alert" className="text-sm text-danger">
                       {errors.confirmAnonymous}
                     </p>
                   ) : null}

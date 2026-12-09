@@ -105,7 +105,7 @@ function Composer({
         }}
       />
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs text-danger">
+        <p id={`${id}-error`} role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -366,7 +366,7 @@ export function ChangeRequestComments({
         Comments{list ? ` (${String(list.items.length)})` : ''}
       </h3>
       <div className="flex flex-col gap-4 px-4 py-3">
-        <p className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs">
+        <p className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-sm">
           <ShieldAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-warning" />
           Comments are stored as plain text and everyone who can see this request can read them.
           Never paste secret values here.

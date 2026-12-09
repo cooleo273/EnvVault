@@ -203,7 +203,7 @@ export default async function EnvironmentPage({
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {environment.isProtected && !secretPermissions.some((p) => p !== 'secret:list')
                 ? 'This environment is protected: secret access is never inherited and must be granted explicitly.'
                 : 'Effective permissions combine your project role and any grants on this environment.'}

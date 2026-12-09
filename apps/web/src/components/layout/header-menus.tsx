@@ -105,7 +105,7 @@ export function NotificationsMenu({
             </Link>
           </DropdownMenuItem>
         ) : (
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
+          <p className="px-2 pb-2 text-sm text-muted-foreground">
             No pending invitations. Integration events are listed under notifications.
           </p>
         )}
