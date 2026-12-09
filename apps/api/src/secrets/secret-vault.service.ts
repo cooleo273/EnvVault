@@ -91,6 +91,18 @@ export function cryptoFailure(error: unknown): ApiException {
   );
 }
 
+/**
+ * The audit action recorded when a read or write failed because the key
+ * provider was down or refused access, or null for any other failure. The
+ * lifecycle worker raises alerts from these, per workspace.
+ */
+export function keyProviderFailureAction(error: unknown): string | null {
+  const code = isCryptoError(error) ? error.code : null;
+  if (code === 'KEY_PROVIDER_UNAVAILABLE') return ENCRYPTION_ALERTS.unavailable.action;
+  if (code === 'KEY_ACCESS_DENIED') return ENCRYPTION_ALERTS.denied.action;
+  return null;
+}
+
 export function errorLabel(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) return `prisma ${error.code}`;
   return error instanceof Error ? error.name : 'unknown';
@@ -376,28 +388,19 @@ export class SecretVault {
    * action, per workspace, so the monitor can raise an alert from the count.
    */
   private async auditProviderFailure(ctx: VaultContext, error: unknown): Promise<void> {
-    const code = isCryptoError(error) ? error.code : null;
-    const alert =
-      code === 'KEY_PROVIDER_UNAVAILABLE'
-        ? ENCRYPTION_ALERTS.unavailable
-        : code === 'KEY_ACCESS_DENIED'
-          ? ENCRYPTION_ALERTS.denied
-          : null;
-    if (!alert) return;
+    const action = keyProviderFailureAction(error);
+    if (!action) return;
     try {
       await this.audit(
         this.repos,
         ctx,
-        alert.action,
+        action,
         null,
-        { errorCode: code },
-        {
-          outcome: 'FAILURE',
-          resourceType: 'workspace',
-        },
+        { errorCode: isCryptoError(error) ? error.code : null, source: 'secret_value' },
+        { outcome: 'FAILURE', resourceType: 'workspace' },
       );
     } catch (auditError) {
-      this.logger.error(`Could not record ${alert.action} (${errorLabel(auditError)})`);
+      this.logger.error(`Could not record ${action} (${errorLabel(auditError)})`);
     }
   }
 

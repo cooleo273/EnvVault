@@ -1,5 +1,5 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { SECRET_ENVELOPE_ALGORITHM, type SecretEnvelope } from '@envvault/crypto';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { isCryptoError, SECRET_ENVELOPE_ALGORITHM, type SecretEnvelope } from '@envvault/crypto';
 import {
   createAuthorizedProjectScope,
   createRepositories,
@@ -38,7 +38,7 @@ import {
 } from '../intelligence/environment-access.service.js';
 import { hourBucket, NotificationsService } from '../notifications/notifications.service.js';
 import { SensitiveRateLimiter } from '../rate-limit/sensitive-rate-limiter.js';
-import { cryptoFailure } from '../secrets/secret-vault.service.js';
+import { cryptoFailure, keyProviderFailureAction } from '../secrets/secret-vault.service.js';
 import { ProviderError, VercelClient } from './vercel-client.js';
 
 type Out<T extends z.ZodType> = z.output<T>;
@@ -146,6 +146,8 @@ export function configOf(connection: IntegrationConnectionRecord): VercelConfig 
  */
 @Injectable()
 export class IntegrationsService {
+  private readonly logger = new Logger(IntegrationsService.name);
+
   constructor(
     private readonly database: DatabaseService,
     private readonly encryption: SecretEncryptionService,
@@ -201,6 +203,31 @@ export class IntegrationsService {
 
   /* -------------------------------------------------------------- credential */
 
+  /**
+   * Records that a credential could not be sealed or opened because of the
+   * key provider, the same way a secret value does. Recorded as the system:
+   * a credential is also opened by background synchronisation, with no caller.
+   */
+  private async auditKeyFailure(scope: ProjectScope, error: unknown): Promise<void> {
+    const action = keyProviderFailureAction(error);
+    if (!action) return;
+    try {
+      await this.repos.audit.appendSystem({
+        workspaceId: scope.workspaceId,
+        projectId: scope.projectId,
+        action,
+        outcome: 'FAILURE',
+        resourceType: 'workspace',
+        metadata: {
+          errorCode: isCryptoError(error) ? error.code : null,
+          source: 'integration_credential',
+        },
+      });
+    } catch {
+      this.logger.warn('Could not record a key provider failure for an integration credential');
+    }
+  }
+
   private async seal(
     scope: ProjectScope,
     connectionId: string,
@@ -213,6 +240,7 @@ export class IntegrationsService {
         connectionId: connectionId.toLowerCase(),
       });
     } catch (error) {
+      await this.auditKeyFailure(scope, error);
       throw cryptoFailure(error);
     }
     const workspace = workspaceScopeOf(scope);
@@ -283,6 +311,7 @@ export class IntegrationsService {
         },
       );
     } catch (error) {
+      await this.auditKeyFailure(scope, error);
       throw cryptoFailure(error);
     }
     return this.clients(token, configOf(connection).teamId);

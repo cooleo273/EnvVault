@@ -19,6 +19,7 @@ import { loadEncryption } from '../src/encryption/encryption.config.js';
 import { KeyManagementService } from '../src/encryption/key-management.service.js';
 import { LifecycleWorkerService } from '../src/lifecycle/lifecycle-worker.service.js';
 import { Harness, type TestUser } from './support/harness.js';
+import { MockVercel } from './support/mock-vercel.js';
 import { client } from './support/secrets-world.js';
 
 // Synthetic values only.
@@ -41,6 +42,7 @@ describe.skipIf(!binary)('secrets under a platform key in OpenBao', () => {
   let directory: string;
   let roleId: string;
   let secretId: string;
+  let vercel: MockVercel;
   const logged: string[] = [];
   const answered: string[] = [];
 
@@ -55,6 +57,8 @@ describe.skipIf(!binary)('secrets under a platform key in OpenBao', () => {
       OPENBAO_ROLE_ID: roleId,
       OPENBAO_SECRET_ID_FILE: secretIdFile,
       ENCRYPTION_KEK_CACHE_TTL_SECONDS: '30',
+      VERCEL_API_URL: vercel.url,
+      STEP_UP_RATE_LIMIT: '100',
     };
     const env = parseEnv({
       NODE_ENV: 'test',
@@ -72,6 +76,7 @@ describe.skipIf(!binary)('secrets under a platform key in OpenBao', () => {
         logged.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
       });
     }
+    vercel = await MockVercel.start();
     bao = await startDevOpenBao(binary ?? '');
     await bao.api('POST', 'sys/mounts/transit', { type: 'transit' });
     await bao.api('POST', `transit/keys/${KEY}`, { type: 'aes256-gcm96', derived: true });
@@ -99,6 +104,7 @@ describe.skipIf(!binary)('secrets under a platform key in OpenBao', () => {
 
   afterAll(async () => {
     await h.stop();
+    await vercel.stop();
     await bao.stop();
     rmSync(directory, { recursive: true, force: true });
     vi.restoreAllMocks();
@@ -252,6 +258,59 @@ describe.skipIf(!binary)('secrets under a platform key in OpenBao', () => {
     }
     keys.forgetWorkspaceKeys();
     expect((await reveal(w.owner, path, created.id)).status).toBe(200);
+  });
+
+  it('fails an integration credential closed too, and raises the same alert', async () => {
+    // Synthetic token for the stand in for Vercel.
+    const token = 'synthetic-vercel-token-5b7d2c9e01';
+    vercel.reset();
+    vercel.tokens.set(token, {
+      userId: 'user_synthetic',
+      username: 'synthetic',
+      teams: ['team_a'],
+    });
+    const w = await api.world('bao-integration');
+    const base = `/workspaces/${w.ws}/projects/${w.project}/integrations`;
+    const connect = async () => {
+      await api.stepUp(w.owner);
+      return send(w.owner, 'post', `${base}/vercel`, {
+        name: 'Vercel web',
+        token,
+        teamId: 'team_a',
+      });
+    };
+
+    expect((await bao.api('PUT', 'sys/policies/acl/envvault-api', { policy: DENY })).status).toBe(
+      204,
+    );
+    try {
+      keys.forgetWorkspaceKeys();
+      const refused = await connect();
+      expect(refused.status).toBe(503);
+      expect(refused.body).toMatchObject({ error: { code: 'KEY_ACCESS_DENIED' } });
+      expect(await h.db.integrationConnection.count()).toBe(0);
+      const recorded = await h.db.auditEvent.findMany({
+        where: { workspaceId: w.ws, action: 'encryption.key_access_denied' },
+      });
+      expect(recorded.map((e) => [e.actorType, e.outcome, e.metadata])).toEqual([
+        ['SYSTEM', 'FAILURE', { errorCode: 'KEY_ACCESS_DENIED', source: 'integration_credential' }],
+      ]);
+      await worker.tick(new Date());
+      await worker.settled();
+      const alerts = await h.db.securityAlert.findMany({ where: { workspaceId: w.ws } });
+      expect(alerts.map((a) => [a.type, a.severity])).toContainEqual([
+        'encryption.key_access_denied',
+        'CRITICAL',
+      ]);
+    } finally {
+      await bao.api('PUT', 'sys/policies/acl/envvault-api', { policy: ALLOW });
+    }
+    keys.forgetWorkspaceKeys();
+    expect((await connect()).status).toBe(201);
+    const stored = JSON.stringify(await h.db.integrationConnection.findMany(), (_k, v: unknown) =>
+      v instanceof Uint8Array ? Buffer.from(v).toString('latin1') : v,
+    );
+    expect(stored).not.toContain(token);
   });
 
   it('treats a rejected AppRole credential as refused access, not as an outage', async () => {
