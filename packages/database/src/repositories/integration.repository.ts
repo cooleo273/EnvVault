@@ -544,6 +544,26 @@ export class IntegrationRepository {
     });
   }
 
+  /** Stored drift results of the mappings of these environments. Counts by kind, never values. */
+  async driftSummaries(workspaceId: string, environmentIds: readonly string[]) {
+    if (environmentIds.length === 0) return [];
+    return this.db.integrationEnvironmentMapping.findMany({
+      where: {
+        workspaceId,
+        environmentId: { in: [...environmentIds] },
+        lastDriftCheckedAt: { not: null },
+      },
+      orderBy: { lastDriftCheckedAt: 'desc' },
+      select: {
+        id: true,
+        environmentId: true,
+        lastDriftCheckedAt: true,
+        driftSummary: true,
+        integrationConnection: { select: { id: true, name: true } },
+      },
+    });
+  }
+
   /** A connection found by id alone, for background work that has no caller scope yet. */
   async connectionScope(id: string): Promise<{ workspaceId: string; projectId: string } | null> {
     const row = await this.db.integrationConnection.findUnique({

@@ -241,6 +241,8 @@ import {
   type KeyProviderCheck,
   type RotateWorkspaceKeyResult,
   type WorkspaceEncryption,
+  type WorkspaceDrift,
+  workspaceDriftSchema,
   type WorkspaceSearch,
   type WorkspaceSearchQuery,
   type WorkspaceKeyProviderOptions,
@@ -2398,6 +2400,11 @@ export class EnvVaultClient {
     return this.request(`${workspacePath(workspaceId)}/search${toQuery(query)}`, {
       schema: workspaceSearchSchema,
     });
+  }
+
+  /** Mappings whose last drift check found differences. Stored results: no provider is asked. */
+  workspaceDrift(workspaceId: string): Promise<WorkspaceDrift> {
+    return this.request(`${workspacePath(workspaceId)}/drift`, { schema: workspaceDriftSchema });
   }
 
   /* ------------------------------------------------------ workspace encryption */

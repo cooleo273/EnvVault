@@ -31,6 +31,7 @@ import {
   rotateWorkspaceKeyResultSchema,
   workspaceEncryptionSchema,
   workspaceSearchQuerySchema,
+  workspaceDriftSchema,
   workspaceSearchSchema,
   workspaceKeyProviderOptionsSchema,
 } from '@envvault/shared';
@@ -1921,6 +1922,16 @@ export const ROUTES: readonly RouteDoc[] = [
     permission: 'workspace:read; environment:read for an environment; secret:list for a variable',
     query: workspaceSearchQuerySchema,
     response: workspaceSearchSchema,
+    status: 200,
+  },
+  {
+    method: 'get',
+    path: `${W}/drift`,
+    summary:
+      'Integration mappings whose last drift check found differences. Stored results only: counts and names, never a variable key or a value.',
+    tag: 'Integrations',
+    permission: 'workspace:read; environment:read and integration:read on each project',
+    response: workspaceDriftSchema,
     status: 200,
   },
   {

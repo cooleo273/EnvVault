@@ -346,6 +346,37 @@ export const driftReportSchema = z.object({
 });
 export type DriftReport = z.infer<typeof driftReportSchema>;
 
+/**
+ * One mapping whose last drift check found differences. Counts and names only:
+ * no variable key and no value. Strict, so nothing else can ride along.
+ */
+export const workspaceDriftItemSchema = z
+  .object({
+    mappingId: z.uuid(),
+    integrationId: z.uuid(),
+    integrationName: z.string(),
+    projectId: z.uuid(),
+    projectName: z.string(),
+    environmentId: z.uuid(),
+    environmentName: z.string(),
+    isProtected: z.boolean(),
+    status: z.enum(['DRIFTED', 'TARGET_MISSING']),
+    /** Variables that differ, summed over every kind of difference. */
+    differences: z.number().int(),
+    checkedAt: timestamp,
+  })
+  .strict();
+
+/** Stored results of earlier checks. Reading this asks the provider nothing. */
+export const workspaceDriftSchema = z
+  .object({
+    items: z.array(workspaceDriftItemSchema),
+    /** Mappings the caller can see that have been checked at least once. */
+    checked: z.number().int(),
+  })
+  .strict();
+export type WorkspaceDrift = z.infer<typeof workspaceDriftSchema>;
+
 /* ------------------------------------------------------------------ summary */
 
 const capabilitiesSchema = z.object({

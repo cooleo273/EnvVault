@@ -14,12 +14,14 @@ import { IntegrationsService, vercelClientFactoryProvider } from './integrations
 import { SyncEngine } from './sync-engine.service.js';
 import { SyncPlanner } from './sync-planner.service.js';
 import { SyncSignal } from './sync-signal.service.js';
+import { WorkspaceDriftController } from './workspace-drift.controller.js';
+import { WorkspaceDriftService } from './workspace-drift.service.js';
 
 /** Deployment integrations (Vercel). Credentials and values use the global encryption and the secret vault. */
 @Module({
   imports: [SecretsModule, NotificationsModule],
   // Operations first: its fixed paths must match before `:integrationId` routes do.
-  controllers: [IntegrationOperationsController, IntegrationsController],
+  controllers: [IntegrationOperationsController, IntegrationsController, WorkspaceDriftController],
   providers: [
     IntegrationsService,
     IntegrationSyncService,
@@ -32,6 +34,7 @@ import { SyncSignal } from './sync-signal.service.js';
     SyncSignal,
     IntegrationWorkerService,
     EnvironmentAccessService,
+    WorkspaceDriftService,
     vercelClientFactoryProvider,
   ],
   exports: [IntegrationWorkerService, SyncEngine, AutomationService, IntegrationSyncService],
