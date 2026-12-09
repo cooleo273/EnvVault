@@ -70,6 +70,17 @@ export default defineConfig({
         /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
+    // Screenshots for a design review, only when asked for (see ui-audit.capture.ts).
+    ...(process.env.UI_AUDIT === '1'
+      ? [
+          {
+            name: 'ui-audit',
+            dependencies: ['setup'],
+            testMatch: /ui-audit\.capture\.ts/,
+            use: { ...devices['Desktop Chrome'] },
+          },
+        ]
+      : []),
     {
       name: 'authenticated',
       testMatch: /(app-shell|workspaces|projects)\.spec\.ts/,
