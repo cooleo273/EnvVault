@@ -19,7 +19,11 @@ export type CryptoErrorCode =
   /** The caller passed invalid input (context, plaintext size, encoding). */
   | 'INVALID_INPUT'
   /** Encryption is not configured for this process. */
-  | 'NOT_CONFIGURED';
+  | 'NOT_CONFIGURED'
+  /** The key provider did not answer, is sealed or failed. Worth trying again later. */
+  | 'KEY_PROVIDER_UNAVAILABLE'
+  /** The key provider answered and refused, or the key is gone. Trying again does not help. */
+  | 'KEY_ACCESS_DENIED';
 
 export class CryptoError extends Error {
   constructor(
@@ -82,6 +86,20 @@ export class EncryptionNotConfiguredError extends CryptoError {
   constructor() {
     super('NOT_CONFIGURED', 'Encryption is not configured');
     this.name = 'EncryptionNotConfiguredError';
+  }
+}
+
+export class KeyProviderUnavailableError extends CryptoError {
+  constructor() {
+    super('KEY_PROVIDER_UNAVAILABLE', 'The key provider is not available');
+    this.name = 'KeyProviderUnavailableError';
+  }
+}
+
+export class KeyAccessDeniedError extends CryptoError {
+  constructor() {
+    super('KEY_ACCESS_DENIED', 'The key provider refused access to the key');
+    this.name = 'KeyAccessDeniedError';
   }
 }
 

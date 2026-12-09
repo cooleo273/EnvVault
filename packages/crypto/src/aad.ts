@@ -19,6 +19,8 @@ export const AAD_DOMAINS = {
   keyringBackup: 'envvault/keyring-backup',
   /** Encryption of an integration's provider credential (for example a Vercel token). */
   integrationCredential: 'envvault/integration-credential',
+  /** Wrapping of a workspace key encryption key by a root key provider. */
+  workspaceKekWrap: 'envvault/workspace-kek-wrap',
 } as const;
 
 export type AadDomain = (typeof AAD_DOMAINS)[keyof typeof AAD_DOMAINS];

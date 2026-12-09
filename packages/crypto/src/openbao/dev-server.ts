@@ -1,0 +1,83 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/**
+ * A throwaway OpenBao in dev mode for tests: in memory, unsealed, on a free
+ * loopback port, with a random root token. Nothing it holds outlives `stop`.
+ */
+export interface DevOpenBao {
+  readonly address: string;
+  readonly rootToken: string;
+  /** Calls the HTTP API with the root token. Resolves with the status and parsed body. */
+  api(method: string, path: string, body?: object): Promise<{ status: number; data: unknown }>;
+  stop(): Promise<void>;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => {
+        if (address && typeof address === 'object') resolve(address.port);
+        else reject(new Error('No free port'));
+      });
+    });
+  });
+}
+
+export async function startDevOpenBao(binary: string): Promise<DevOpenBao> {
+  const port = await freePort();
+  const address = `http://127.0.0.1:${String(port)}`;
+  const rootToken = randomBytes(24).toString('hex');
+  // Dev mode saves the root token through the token helper, into the home directory.
+  const home = mkdtempSync(join(tmpdir(), 'openbao-home-'));
+  const child: ChildProcess = spawn(
+    binary,
+    [
+      'server',
+      '-dev',
+      `-dev-root-token-id=${rootToken}`,
+      `-dev-listen-address=127.0.0.1:${String(port)}`,
+    ],
+    { stdio: 'ignore', shell: false, env: { HOME: home, PATH: process.env.PATH ?? '' } },
+  );
+  const exited = new Promise<void>((resolve) => {
+    child.once('exit', () => {
+      resolve();
+    });
+  });
+
+  const api: DevOpenBao['api'] = async (method, path, body) => {
+    const response = await fetch(`${address}/v1/${path}`, {
+      method,
+      headers: { 'x-vault-token': rootToken, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await response.text();
+    return { status: response.status, data: text === '' ? null : (JSON.parse(text) as unknown) };
+  };
+  const stop = async () => {
+    child.kill('SIGTERM');
+    await exited;
+    rmSync(home, { recursive: true, force: true });
+  };
+
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (child.exitCode !== null) break;
+    try {
+      const health = await fetch(`${address}/v1/sys/health`);
+      if (health.status === 200) return { address, rootToken, api, stop };
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  await stop();
+  throw new Error('OpenBao dev server did not start');
+}

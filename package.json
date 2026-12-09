@@ -39,6 +39,7 @@
     "crypto:status:dev": "turbo run build --filter=@envvault/crypto --output-logs=errors-only && node packages/crypto/dist/cli/dev-keys.js status",
     "ops": "turbo run build --filter=@envvault/api --output-logs=errors-only && node apps/api/dist/ops/main.js",
     "scan:secrets": "node scripts/scan-secrets.mjs",
+    "openbao:fetch": "node scripts/fetch-openbao.mjs",
     "audit:deps": "pnpm audit --audit-level high --prod"
   },
   "devDependencies": {
