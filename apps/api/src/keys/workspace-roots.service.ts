@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   AppRoleTokenSource,
   createSafeFetch,
+  KeyAccessDeniedError,
   type KeyManagementProvider,
+  KeyProviderUnavailableError,
   OpenBaoTransitProvider,
   ProviderCredentialCipher,
   type WorkspaceKeyProvider,
@@ -31,11 +33,32 @@ export interface StoredTransitSettings {
   approleMount: string;
   caCertificate: string | null;
   auth: 'approle' | 'token';
-  roleId: string | null;
 }
 
-/** The credential as it is sealed: one of the two ways to sign in. */
-export type TransitCredential = { secretId: string } | { token: string };
+/** What of a customer's settings is read back: the certificate is long, so only whether one is set. */
+export function publicTransitSettings(
+  stored: StoredTransitSettings,
+): Record<string, string | boolean | null> {
+  return {
+    address: stored.address,
+    mount: stored.mount,
+    keyName: stored.keyName,
+    namespace: stored.namespace,
+    approleMount: stored.approleMount,
+    auth: stored.auth,
+    hasCaCertificate: stored.caCertificate !== null,
+  };
+}
+
+type ProviderStatus = 'ACTIVE' | 'UNREACHABLE' | 'DENIED';
+const USES_THE_KEY = new Set(['generateDataKey', 'wrapDataKey', 'unwrapDataKey']);
+
+/**
+ * The credential as it is sealed: one of the two ways to sign in. The role id
+ * is half of an AppRole sign in, so it is sealed with the other half and no
+ * answer carries it.
+ */
+export type TransitCredential = { roleId: string; secretId: string } | { token: string };
 
 /**
  * Says which provider holds the root of each workspace's key: the platform's,
@@ -90,8 +113,56 @@ export class WorkspaceRootsService {
     return config;
   }
 
+  /**
+   * Keeps the stored status in step with what the last use of the provider
+   * found. It writes only when the status changes, and a failed write never
+   * reaches the caller: the status is a report, not part of reading a secret.
+   */
+  private async note(workspaceId: string, status: ProviderStatus, code: string | null) {
+    try {
+      const config = await this.config(workspaceId);
+      if (!config || config.status === status) return;
+      await this.repos.workspaceKeyConfigs.recordStatus(workspaceId, status, code, new Date());
+      this.configs.delete(workspaceId);
+    } catch {
+      // Left as it was; the next use reports again.
+    }
+  }
+
+  private observed(workspaceId: string, provider: KeyManagementProvider): KeyManagementProvider {
+    const watch = async <T>(call: Promise<T>): Promise<T> => {
+      try {
+        const result = await call;
+        await this.note(workspaceId, 'ACTIVE', null);
+        return result;
+      } catch (error) {
+        if (error instanceof KeyProviderUnavailableError) {
+          await this.note(workspaceId, 'UNREACHABLE', error.code);
+        } else if (error instanceof KeyAccessDeniedError) {
+          await this.note(workspaceId, 'DENIED', error.code);
+        }
+        throw error;
+      }
+    };
+    return new Proxy(provider, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        if (typeof property === 'string' && USES_THE_KEY.has(property)) {
+          return (...args: unknown[]) => watch(method.apply(target, args) as Promise<unknown>);
+        }
+        return method.bind(target);
+      },
+    });
+  }
+
   /** The provider that holds the root of this workspace's key right now. */
   async rootFor(workspaceId: string): Promise<KeyManagementProvider> {
+    return this.observed(workspaceId, await this.rawRootFor(workspaceId));
+  }
+
+  private async rawRootFor(workspaceId: string): Promise<KeyManagementProvider> {
     const keys = this.workspaceKeys;
     if (!keys) throw new Error('Workspace keys are not configured');
     const config = await this.config(workspaceId);
@@ -191,7 +262,7 @@ export class WorkspaceRootsService {
     const tokens = new AppRoleTokenSource({
       address: settings.address,
       mount: settings.approleMount,
-      roleId: settings.roleId ?? '',
+      roleId: credential.roleId,
       secretId: () => Promise.resolve(credential.secretId),
       fetch,
       ...namespace,

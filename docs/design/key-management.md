@@ -555,7 +555,8 @@ never from user text.
 - **Trust.** A workspace's CA certificate is stored with its settings and is the only trust
   anchor of its connection. It is checked to be a CA certificate when it is given. A CA
   given for one workspace does not open another server.
-- **Credential.** AppRole ids or a token. Sealed by `ProviderCredentialCipher` directly under
+- **Credential.** AppRole ids or a token. The role id is sealed together with the secret id,
+  so the stored settings and every answer carry neither. Sealed by `ProviderCredentialCipher` directly under
   the platform root with its own purpose, never under the workspace key, since that key is
   wrapped by the customer's provider. Stored in `workspace_key_credentials`, immutable, and
   deleted when its request is rejected, cancelled, expires or fails, or when the workspace
@@ -577,8 +578,13 @@ never from user text.
   customer key.
 - **Routes.** `GET /encryption`, `GET /encryption/providers`, `POST /encryption/check`,
   `POST /encryption/rotate`. `GET /aws/setup` is not built; AWS is not part of this delivery.
-- **Known gap.** `workspace_key_configs.status` is written when a change is applied; later
-  failures show up as alerts and errors but do not yet update that column.
+- **Status.** `workspace_key_configs.status` follows the last use of the provider. A wrap or
+  unwrap that fails as unavailable sets `UNREACHABLE`, one that is refused sets `DENIED`, and
+  the next one that succeeds sets `ACTIVE`. It is written only when it changes. A workspace
+  on the platform key has no row to report in, so `GET /encryption` asks the platform root
+  with the same probe readiness uses (kept for 15 seconds).
+- **What `GET /encryption` returns of the settings:** address, mount, key name, namespace,
+  AppRole mount, sign in method, and whether a CA certificate is set.
 
 ## 12. Configuration
 

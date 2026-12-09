@@ -333,6 +333,8 @@ describe.skipIf(!binary)('a workspace on its own Transit key', () => {
     const refused = await reveal(w);
     expect(refused.status).toBe(503);
     expect(refused.body).toMatchObject({ error: { code: 'KEY_ACCESS_DENIED' } });
+    expect(await status(w)).toMatchObject({ status: 'DENIED', lastErrorCode: 'KEY_ACCESS_DENIED' });
+    expect(await status(other)).toMatchObject({ status: 'ACTIVE' });
     const write = await send(w.owner, 'post', w.secrets(w.dev), { key: 'OTHER', value: VALUE });
     expect(write.body).toMatchObject({ error: { code: 'KEY_ACCESS_DENIED' } });
     // The platform key is not a way around the customer's decision.
@@ -342,6 +344,7 @@ describe.skipIf(!binary)('a workspace on its own Transit key', () => {
     await customer.api('PUT', 'sys/policies/acl/envvault', { policy: policyFor(CUSTOMER_KEY) });
     keys.forgetWorkspaceKeys();
     expect((await reveal(w)).status).toBe(200);
+    expect(await status(w)).toMatchObject({ status: 'ACTIVE', lastErrorCode: null });
   });
 
   it('fails closed while the customer instance is sealed', async () => {
@@ -353,12 +356,17 @@ describe.skipIf(!binary)('a workspace on its own Transit key', () => {
       const refused = await reveal(w);
       expect(refused.status).toBe(503);
       expect(refused.body).toMatchObject({ error: { code: 'KEY_PROVIDER_UNAVAILABLE' } });
+      expect(await status(w)).toMatchObject({
+        status: 'UNREACHABLE',
+        lastErrorCode: 'KEY_PROVIDER_UNAVAILABLE',
+      });
     } finally {
       await customer.api('PUT', 'sys/unseal', { key: customer.unsealKey });
     }
     // A failed sign in is not repeated for a few seconds; a fresh provider has no such memory.
     roots.forget(w.ws);
     expect((await reveal(w)).status).toBe(200);
+    expect(await status(w)).toMatchObject({ status: 'ACTIVE', lastErrorCode: null });
   });
 
   it('removes the old wrappings only after the grace period and the rewrap', async () => {
@@ -494,8 +502,10 @@ describe.skipIf(!binary)('a workspace on its own Transit key', () => {
       ...answered.filter((body) => !body.includes(VALUE)),
       JSON.stringify({ requests, audit, notifications, configs }),
     ].join('\n');
+    expect(configs[0]?.settings).toMatchObject({ auth: 'approle' });
     for (const [what, secret] of [
       ['the AppRole secret id', customerLogin.secretId],
+      ['the AppRole role id', customerLogin.roleId],
       ['the customer root token', customer.rootToken],
       ['the platform root token', platform.rootToken],
       ['a Transit ciphertext', 'vault:v'],

@@ -210,6 +210,8 @@ describe.skipIf(!binary)('secrets under a platform key in OpenBao', () => {
       const ready = await h.api().get('/api/v1/health/ready');
       expect(ready.status).toBe(200);
       expect(ready.body).toMatchObject({ checks: { encryption: { status: 'down' } } });
+      const shown = await send(w.owner, 'get', `/workspaces/${w.ws}/encryption`);
+      expect(shown.body).toMatchObject({ provider: 'PLATFORM', status: 'UNREACHABLE' });
 
       await worker.tick(new Date());
       await worker.settled();

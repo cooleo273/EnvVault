@@ -133,7 +133,7 @@ export class WorkspaceKeyChangeService implements WorkspaceKeyChangeHandler, OnM
         })),
       );
     }
-    const { secretId, token, caCertificate, ...rest } = parsed.data;
+    const { roleId, secretId, token, caCertificate, ...rest } = parsed.data;
     if (caCertificate !== undefined) {
       try {
         // Parsed here so a malformed certificate is a settings error, not a failed connection.
@@ -162,16 +162,10 @@ export class WorkspaceKeyChangeService implements WorkspaceKeyChangeHandler, OnM
         approleMount: rest.approleMount,
         caCertificate: caCertificate ?? null,
         auth: token === undefined ? 'approle' : 'token',
-        roleId: rest.roleId ?? null,
       },
-      credential: token === undefined ? { secretId: secretId ?? '' } : { token },
+      credential:
+        token === undefined ? { roleId: roleId ?? '', secretId: secretId ?? '' } : { token },
     };
-  }
-
-  private static readable(stored: StoredTransitSettings): PublicKeySettings {
-    // The certificate itself is not secret, but it is long; whether one is set is what matters here.
-    const { caCertificate, ...rest } = stored;
-    return { ...rest, hasCaCertificate: caCertificate !== null };
   }
 
   /** Tries a customer's provider with a wrap and an unwrap, saving nothing. */
@@ -221,7 +215,7 @@ export class WorkspaceKeyChangeService implements WorkspaceKeyChangeHandler, OnM
       await this.roots.sealCredential(input.workspaceId, uuidV7(), input.requestId, credential),
     );
     // The certificate is kept with the settings: it is what the connection will trust.
-    return { ...WorkspaceKeyChangeService.readable(stored), caCertificate: stored.caCertificate };
+    return { ...stored };
   }
 
   private async target(record: WorkspaceChangeRequestRecord): Promise<{

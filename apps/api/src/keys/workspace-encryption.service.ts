@@ -14,7 +14,11 @@ import { DatabaseService } from '../database/database.service.js';
 import { KeyManagementService } from '../encryption/key-management.service.js';
 import { SensitiveRateLimiter } from '../rate-limit/sensitive-rate-limiter.js';
 import { WorkspaceKeyChangeService } from './workspace-key-change.service.js';
-import { WorkspaceRootsService } from './workspace-roots.service.js';
+import {
+  publicTransitSettings,
+  type StoredTransitSettings,
+  WorkspaceRootsService,
+} from './workspace-roots.service.js';
 
 const READ = 'workspace_key:read';
 const MANAGE = 'workspace_key:manage';
@@ -94,14 +98,24 @@ export class WorkspaceEncryptionService {
       repos.changeRequests.openWorkspaceRequest(workspaceId),
     ]);
     const active = versions.at(-1) ?? null;
-    // The certificate is long and already known to whoever set it; say only that one is set.
-    const { caCertificate: _certificate, ...settings } = config?.settings ?? {};
+    const onCustomerKey = config?.provider === 'VAULT_TRANSIT';
+    const settings = onCustomerKey
+      ? publicTransitSettings(config.settings as unknown as StoredTransitSettings)
+      : {};
+    // A customer's provider reports through its last use. The platform's is shared by
+    // every workspace and has no row of its own to report in, so it is asked.
+    const status = onCustomerKey
+      ? config.status === 'UNREACHABLE' || config.status === 'DENIED'
+        ? config.status
+        : 'ACTIVE'
+      : mode === 'workspace_keys' && !(await this.keys.rootKeyUsable())
+        ? 'UNREACHABLE'
+        : 'ACTIVE';
     return {
       mode,
       provider: config?.provider ?? 'PLATFORM',
       settings,
-      status:
-        config?.status === 'UNREACHABLE' || config?.status === 'DENIED' ? config.status : 'ACTIVE',
+      status,
       lastCheckedAt: config?.lastCheckedAt?.toISOString() ?? null,
       lastErrorCode: config?.lastErrorCode ?? null,
       keyVersions: versions.length,
