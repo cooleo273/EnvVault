@@ -186,6 +186,38 @@ override (GHSA-6pq8-jhm2-2vcw, denial of service in Express query strings). Acce
 major version) and `deepmerge` 4.3.1 (low, GHSA-gcqx-w48m-w2h4; the advisory names 4.3.2, which
 is not published).
 
+Updated on 2026-12-08, after `pnpm audit` reported 1 critical, 3 high and 9 moderate advisories:
+
+| Package                    | From   | To      | How                                               | Advisories                                                                                                                                   |
+| -------------------------- | ------ | ------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cross-spawn`              | 7.0.6  | 7.1.2   | Direct in `apps/cli`, override for tooling        | Critical GHSA-ghv9-86vm-4v8m, high GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (command and argument injection through `cmd.exe` on Windows) |
+| `effect`                   | 3.20.0 | 3.22.6  | Override                                          | High GHSA-7589-6fvf-x4pw (ReDoS in `Schema.TemplateLiteral`)                                                                                 |
+| `next`                     | 16.4.1 | 16.4.6  | Direct in `apps/web` and `examples/nextjs-server` | Seven moderate advisories fixed in 16.4.5 (cache and root parameter disclosure, cookie exposure, image optimizer)                            |
+| `@next/eslint-plugin-next` | 16.4.1 | 16.4.6  | Direct in `packages/config`                       | Kept in step with `next`                                                                                                                     |
+| `minimatch`                | 10.2.6 | 11.0.10 | Override                                          | Moderate GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, plus a low advisory in 11.0.6 to 11.0.9                                                |
+
+`cross-spawn` 7.1.2 changes only what it hands to `cmd.exe` on Windows: batch files get their
+own quoting, `%VAR%` expansion is stopped, and a command or argument with a line break is
+refused with a `TypeError`. EnvVault always spawns with `shell: false`, and `launch` already
+reports a spawner that throws as "Could not start". `spawn-windows.test.ts` in `apps/cli` loads
+cross-spawn with the platform reported as win32 and checks that escaping. It runs on any
+platform and does not execute `cmd.exe`, so a run on a real Windows machine is still owed; CI
+has no Windows runner.
+
+`effect` is pinned to 3.20.0 exactly by `@prisma/config` 7.10.0, so the override moves it
+inside the same major; Prisma generate, validate, migrate and the database suites pass with
+it. `minimatch` crosses a major because no 10.x release is patched. Version 11 keeps its
+CommonJS entry and only drops Node 18, which this repository does not support; it is used by
+ESLint, typescript-eslint and the Nest CLI, so lint and the API build are its regression test.
+Remove each override once its dependents accept the patched version themselves.
+
+After these changes `pnpm audit` reports no advisories at any level, so the `minimatch`,
+`deepmerge` and `sprintf-js` findings accepted earlier no longer apply.
+
+Next.js 16.4.1 also made `next dev` and `next build` stop at startup now and then to print an
+upgrade notice, with exit code 1. On 16.4.6 the dev server started 8 times out of 8 and the
+notice did not appear.
+
 `sprintf-js` (moderate) comes from the test only Redis mock and has no patched release.
 Fixed by overrides, each inside the same major version: `body-parser` 2.4.0 (Express request
 bodies, GHSA-27r3-jxmh-p828), `multer` 2.5.0 (pinned exactly by `@nestjs/platform-express`,
@@ -271,6 +303,13 @@ Remaining risks:
 4. Device and session tables are cleaned only by expiry checks; no purge job removes old
    rows yet.
 5. Windows behaviour (credential manager, signals, file ACLs) is covered by unit tests only.
+6. No real Windows run. `spawn-windows.test.ts` simulates Windows on other platforms: it
+   reports the platform as win32 to cross-spawn and checks the command line it builds, but
+   `cmd.exe` never executes it. Nobody has run the CLI or its tests on a Windows machine, and CI
+   has no Windows runner. Recorded on 2026-12-08 with the cross-spawn 7.1.2 upgrade.
+7. On Windows, `envvault run` and `envvault docker` refuse a command or argument that contains
+   a line break when the target is a batch file or needs `cmd.exe`. The person sees
+   `Could not start <command>.` and nothing is spawned. The message does not say why.
 
 ## 12. Phase 4B: machine identities
 
