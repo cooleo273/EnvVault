@@ -1,5 +1,5 @@
 import 'server-only';
-import type { EnvironmentDetail, ProjectDetail } from '@envvault/shared';
+import type { EnvironmentDetail, EnvironmentSummary, ProjectDetail } from '@envvault/shared';
 import { cache } from 'react';
 import { withApi } from '@/lib/api/server-api';
 import { handleApiFailure } from '@/lib/workspaces/server';
@@ -40,4 +40,16 @@ export const getEnvironment = cache(
       handleApiFailure(error, environmentPath(workspaceId, projectId, environmentId));
     }
   },
+);
+
+/**
+ * Every environment of a project the caller may see, archived ones included.
+ * It feeds navigation only (breadcrumb, switcher), so a failure is an empty
+ * list and never a failed page.
+ */
+export const getProjectEnvironments = cache(
+  async (workspaceId: string, projectId: string): Promise<EnvironmentSummary[]> =>
+    withApi((api) => api.listEnvironments(workspaceId, projectId, { status: 'all', pageSize: 200 }))
+      .then((result) => result.items)
+      .catch(() => []),
 );

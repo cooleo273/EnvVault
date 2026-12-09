@@ -13,7 +13,11 @@ export function AppShell({ children, ...header }: AppHeaderProps & { children: R
         Skip to main content
       </a>
       <aside className="fixed inset-y-0 left-0 hidden w-sidebar border-r lg:block">
-        <AppSidebar />
+        <AppSidebar
+          workspaces={header.workspaces}
+          activeWorkspaceId={header.activeWorkspaceId}
+          loadNavigation={header.loadNavigation}
+        />
       </aside>
       <div className="flex min-h-dvh flex-col">
         <AppHeader {...header} />

@@ -67,7 +67,7 @@ export default defineConfig({
       // routes it compiles, which a run of a single spec would otherwise skip.
       dependencies: ['setup'],
       testMatch:
-        /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle)\.spec\.ts/,
+        /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle|navigation)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
     // Screenshots for a design review, only when asked for (see ui-audit.capture.ts).

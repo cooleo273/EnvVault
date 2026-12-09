@@ -81,11 +81,11 @@ test.describe('projects and environments', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByText('This environment is archived and read-only.')).toBeVisible();
     await page.goto(`${base}/environments`);
-    await expect(page.getByRole('list', { name: 'Environments' })).not.toContainText(
+    await expect(page.getByRole('list', { name: 'Environments', exact: true })).not.toContainText(
       'Quality Assurance',
     );
     await page.getByRole('combobox', { name: 'Status' }).selectOption('archived');
-    await expect(page.getByRole('list', { name: 'Environments' })).toContainText(
+    await expect(page.getByRole('list', { name: 'Environments', exact: true })).toContainText(
       'Quality Assurance',
     );
     await page.goto(`${qaUrl}/settings`);
@@ -95,7 +95,7 @@ test.describe('projects and environments', () => {
 
     // Reorder by keyboard-accessible buttons.
     await page.goto(`${base}/environments`);
-    const list = page.getByRole('list', { name: 'Environments' });
+    const list = page.getByRole('list', { name: 'Environments', exact: true });
     await page.getByRole('button', { name: 'Move Quality Assurance up' }).click();
     await expect(list.getByRole('listitem').nth(2)).toContainText('Quality Assurance');
 
@@ -121,7 +121,9 @@ test.describe('projects and environments', () => {
     await expect(page.getByRole('region', { name: 'Recently opened' })).toContainText(unique);
     await page.getByRole('searchbox', { name: 'Search projects' }).fill(unique.split(' ')[1] ?? '');
     await expect(page).toHaveURL(/\?q=/);
-    await expect(page.getByRole('list', { name: 'Projects' }).getByRole('listitem')).toHaveCount(1);
+    await expect(
+      page.getByRole('list', { name: 'Projects', exact: true }).getByRole('listitem'),
+    ).toHaveCount(1);
     await page.getByRole('button', { name: 'List view' }).click();
     await expect(page.getByRole('table', { name: 'Projects' })).toContainText(unique);
     await page.getByRole('searchbox', { name: 'Search projects' }).fill('');

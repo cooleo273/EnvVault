@@ -11,9 +11,12 @@ export interface BreadcrumbItem {
 
 export function Breadcrumbs({
   items,
+  trailing,
   className,
 }: {
   items: readonly BreadcrumbItem[];
+  /** A last crumb that is a control, such as the environment switcher. */
+  trailing?: React.ReactNode;
   className?: string;
 }) {
   if (items.length === 0) return null;
@@ -21,7 +24,7 @@ export function Breadcrumbs({
     <nav aria-label="Breadcrumb" className={className}>
       <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         {items.map((item, index) => {
-          const isLast = index === items.length - 1;
+          const isLast = !trailing && index === items.length - 1;
           return (
             <li key={`${item.label}-${String(index)}`} className="flex items-center gap-1">
               {item.href && !isLast ? (
@@ -40,6 +43,7 @@ export function Breadcrumbs({
             </li>
           );
         })}
+        {trailing ? <li className="flex items-center">{trailing}</li> : null}
       </ol>
     </nav>
   );

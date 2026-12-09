@@ -1,5 +1,6 @@
 import { AppShell } from '@/components/layout/app-shell';
 import { signOutAction } from '@/features/auth/actions';
+import { loadNavigationAction, searchWorkspaceAction } from '@/features/navigation/actions';
 import { selectWorkspaceAction } from '@/features/workspaces/actions';
 import { requireVerifiedUser } from '@/lib/auth/session';
 import { getMe } from '@/lib/workspaces/server';
@@ -23,6 +24,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       pendingInvitationCount={me?.pendingInvitationCount ?? 0}
       signOutAction={signOutAction}
       selectWorkspaceAction={selectWorkspaceAction}
+      loadNavigation={loadNavigationAction}
+      searchWorkspace={searchWorkspaceAction}
     >
       {children}
     </AppShell>

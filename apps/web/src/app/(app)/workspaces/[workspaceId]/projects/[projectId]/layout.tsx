@@ -1,6 +1,6 @@
 import { ProjectHeader } from '@/features/projects/project-header';
 import { withApi } from '@/lib/api/server-api';
-import { getProject } from '@/lib/projects/server';
+import { getProject, getProjectEnvironments } from '@/lib/projects/server';
 import { getWorkspace } from '@/lib/workspaces/server';
 
 /**
@@ -15,15 +15,16 @@ export default async function ProjectLayout({
   params: Promise<{ workspaceId: string; projectId: string }>;
 }) {
   const { workspaceId, projectId } = await params;
-  const [workspace, project] = await Promise.all([
+  const [workspace, project, environments] = await Promise.all([
     getWorkspace(workspaceId),
     getProject(workspaceId, projectId),
+    getProjectEnvironments(workspaceId, projectId),
   ]);
   // "Recently opened" bookkeeping; never blocks or fails the page.
   void withApi((api) => api.recordProjectVisit(workspaceId, projectId)).catch(() => undefined);
   return (
     <>
-      <ProjectHeader workspace={workspace} project={project} />
+      <ProjectHeader workspace={workspace} project={project} environments={environments} />
       {children}
     </>
   );

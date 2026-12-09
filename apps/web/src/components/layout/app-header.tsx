@@ -4,16 +4,18 @@ import { MenuIcon, XIcon } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useState, useTransition } from 'react';
+import { CommandPalette } from '@/features/navigation/command-palette';
+import type { LoadNavigation, SearchWorkspace } from '@/features/navigation/types';
 import { workspaceIdFromPath } from '@/lib/workspaces/landing';
 import { ThemeSwitcher } from '@/components/theme/theme';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/primitives';
-import { AppSidebar } from './app-sidebar';
-import { GlobalSearch, NotificationsMenu, UserMenu, type UserMenuProps } from './header-menus';
+import { AppSidebar, type AppSidebarProps } from './app-sidebar';
+import { NotificationsMenu, UserMenu, type UserMenuProps } from './header-menus';
 import { type WorkspaceOption, WorkspaceSwitcher } from './workspace-switcher';
 
 /** Drawer with the main navigation for screens narrower than `lg`. */
-function MobileNav() {
+function MobileNav(sidebar: Omit<AppSidebarProps, 'onNavigate' | 'className'>) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const [openedAt, setOpenedAt] = useState(pathname);
@@ -44,6 +46,7 @@ function MobileNav() {
         >
           <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
           <AppSidebar
+            {...sidebar}
             onNavigate={() => {
               setOpen(false);
             }}
@@ -66,6 +69,10 @@ export interface AppHeaderProps extends UserMenuProps {
   pendingInvitationCount?: number;
   /** Server action: remembers the selection and opens the workspace. */
   selectWorkspaceAction?: (workspaceId: string) => Promise<void>;
+  /** Server action behind the sidebar's project and environment list. */
+  loadNavigation?: LoadNavigation;
+  /** Server action behind the command palette. Names only. */
+  searchWorkspace?: SearchWorkspace;
 }
 
 export function AppHeader({
@@ -75,6 +82,8 @@ export function AppHeader({
   pendingInvitationCount = 0,
   signOutAction,
   selectWorkspaceAction,
+  loadNavigation,
+  searchWorkspace,
 }: AppHeaderProps) {
   const pathname = usePathname();
   const [, startTransition] = useTransition();
@@ -82,7 +91,11 @@ export function AppHeader({
   const currentWorkspaceId = workspaceIdFromPath(pathname) ?? activeWorkspaceId;
   return (
     <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-4">
-      <MobileNav />
+      <MobileNav
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        loadNavigation={loadNavigation}
+      />
       <WorkspaceSwitcher
         workspaces={workspaces ?? []}
         unavailable={workspaces === undefined}
@@ -95,7 +108,11 @@ export function AppHeader({
         }}
       />
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <GlobalSearch />
+        <CommandPalette
+          workspaces={workspaces ?? []}
+          workspaceId={currentWorkspaceId}
+          search={searchWorkspace}
+        />
         <Separator orientation="vertical" className="mx-1 hidden h-5 sm:block" />
         <ThemeSwitcher />
         <NotificationsMenu pendingInvitationCount={pendingInvitationCount} />

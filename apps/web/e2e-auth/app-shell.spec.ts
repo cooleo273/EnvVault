@@ -85,13 +85,15 @@ test.describe('app shell', () => {
     await expect(page.locator('#main-content')).toBeFocused();
   });
 
-  test('opens global search with Ctrl+K and closes with Escape', async ({ page }) => {
+  test('opens search with Ctrl+K and closes with Escape', async ({ page }) => {
     await page.goto('/dashboard');
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Search' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('searchbox')).toBeFocused();
-    await expect(dialog.getByText('Search is not connected yet')).toBeVisible();
+    const input = dialog.getByRole('combobox', { name: 'Search by name' });
+    await expect(input).toBeFocused();
+    await input.fill('no-such-name-anywhere');
+    await expect(dialog.getByRole('status')).toHaveText('No matches.');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
