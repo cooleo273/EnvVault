@@ -43,6 +43,7 @@ import { KeyMigrationRepository } from './key-migration.repository.js';
 import {
   EncryptionKeyRepository,
   SecretRepository,
+  WorkspaceKeyConfigRepository,
   WorkspaceKeyRepository,
 } from './secret.repository.js';
 import { UserRepository } from './user.repository.js';
@@ -177,7 +178,12 @@ export {
   type SecretVersionRecord,
   type StoredSecretVersion,
   WORKSPACE_KEY_PROVIDER,
+  WORKSPACE_KEY_PROVIDERS,
+  WorkspaceKeyConfigRepository,
   WorkspaceKeyRepository,
+  type WorkspaceKeyConfigRecord,
+  type WorkspaceKeyCredentialRecord,
+  type WorkspaceKeyProviderKind,
   type WorkspaceKeyRecord,
 } from './secret.repository.js';
 export {
@@ -315,6 +321,7 @@ export function createRepositories(db: DbClient) {
     encryptionKeys: new EncryptionKeyRepository(db),
     workspaceKeys: new WorkspaceKeyRepository(db),
     keyMigration: new KeyMigrationRepository(db),
+    workspaceKeyConfigs: new WorkspaceKeyConfigRepository(db),
     keyMaintenance: new KeyMaintenanceRepository(db),
     maintenanceJobs: new MaintenanceJobRepository(db),
     retention: new RetentionRepository(db),

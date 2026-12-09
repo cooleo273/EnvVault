@@ -1342,3 +1342,84 @@ describe(`migrations ${WORKSPACE_KIND} and ${WORKSPACE_REQUESTS}`, { timeout: 18
     await expect(addWorkspaceRequest(client)).resolves.toBe(1);
   });
 });
+
+const KEY_CONFIGS = '20261209120000_workspace_key_configs';
+const KEY_CONFIGS_ROLLBACK = join(PACKAGE_DIR, 'prisma', 'rollbacks', `${KEY_CONFIGS}.down.sql`);
+
+describe(`migration ${KEY_CONFIGS}`, { timeout: 180_000 }, () => {
+  const phase6 = ALL.slice(0, ALL.indexOf(ROTATION_KIND));
+  const before = ALL.slice(0, ALL.indexOf(KEY_CONFIGS));
+  const through = [...before, KEY_CONFIGS];
+  const CREDENTIAL = '0190e000-0000-7000-8000-0000000000d1';
+  let db: PrismaClient | undefined;
+
+  afterAll(async () => {
+    await db?.$disconnect();
+    const admin = createPrismaClient({ connectionString: baseUrl });
+    await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
+    await admin.$disconnect();
+  });
+
+  async function fresh(): Promise<PrismaClient> {
+    await db?.$disconnect();
+    await recreateDatabase();
+    deploy(phase6);
+    db = createPrismaClient({ connectionString: url });
+    await loadPhase6Data(db);
+    deploy(before);
+    return db;
+  }
+
+  const onCustomerKey = async (client: PrismaClient) => {
+    await client.$executeRawUnsafe(
+      `INSERT INTO workspace_key_credentials (id, workspace_id, change_request_id, ciphertext, iv, auth_tag, wrapped_key, root_provider, root_key_ref, root_key_version)
+       VALUES ('${CREDENTIAL}', '${SIX.workspace}', gen_random_uuid(), decode('${'77'.repeat(40)}', 'hex'), decode('${'00'.repeat(12)}', 'hex'), decode('${'11'.repeat(16)}', 'hex'), decode('${'88'.repeat(64)}', 'hex'), 'openbao', 'transit/envvault', 1)`,
+    );
+    await client.$executeRawUnsafe(
+      `INSERT INTO workspace_key_configs (workspace_id, provider, credential_id, updated_at) VALUES ('${SIX.workspace}', 'VAULT_TRANSIT', '${CREDENTIAL}', now())`,
+    );
+  };
+
+  it('adds two tables and changes no existing table or row', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    const versions = await client.$queryRawUnsafe<unknown[]>(`SELECT * FROM secret_versions`);
+    deploy(through);
+    const after = await columnsOf(client);
+    const {
+      workspace_key_configs: configs,
+      workspace_key_credentials: credentials,
+      ...rest
+    } = after;
+    expect(rest).toEqual(schema);
+    expect(configs).toContain('credential_id');
+    expect(credentials).toContain('wrapped_key');
+    expect(await client.$queryRawUnsafe<unknown[]>(`SELECT * FROM secret_versions`)).toEqual(
+      versions,
+    );
+    await onCustomerKey(client);
+  });
+
+  it('has a rollback script that refuses while a workspace is on a customer key', async () => {
+    const client = await fresh();
+    const schema = await columnsOf(client);
+    deploy(through);
+    await onCustomerKey(client);
+    const run = () =>
+      execSync(
+        `psql ${JSON.stringify(url.split('?')[0] ?? url)} -v ON_ERROR_STOP=1 -q -f ${JSON.stringify(KEY_CONFIGS_ROLLBACK)}`,
+        { stdio: 'pipe' },
+      );
+    expect(run).toThrow(/customer managed key/);
+    await client.$executeRawUnsafe(
+      `UPDATE workspace_key_configs SET provider = 'PLATFORM', credential_id = NULL`,
+    );
+    run();
+    expect(await columnsOf(client)).toEqual(schema);
+    await client.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations WHERE migration_name = '${KEY_CONFIGS}'`,
+    );
+    deploy(through);
+    await onCustomerKey(client);
+  });
+});

@@ -148,8 +148,8 @@ model Workspace {
   /// Archived workspaces are read-only until restored. Independent of deletion.
   archivedAt  DateTime?     @map("archived_at") @db.Timestamptz(3)
 
-  createdBy              User?                   @relation("WorkspaceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  lastOpenedBy           User[]                  @relation("UserLastWorkspace")
+  createdBy              User?                    @relation("WorkspaceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  lastOpenedBy           User[]                   @relation("UserLastWorkspace")
   roles                  Role[]
   memberships            WorkspaceMembership[]
   invitations            WorkspaceInvitation[]
@@ -157,6 +157,8 @@ model Workspace {
   environmentTemplates   EnvironmentTemplate[]
   encryptionKeys         EncryptionKey[]
   changeRequests         ChangeRequest[]
+  keyConfig              WorkspaceKeyConfig?
+  keyCredentials         WorkspaceKeyCredential[]
   serviceIdentities      ServiceIdentity[]
   auditEvents            AuditEvent[]
   integrationConnections IntegrationConnection[]

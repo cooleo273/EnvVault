@@ -211,4 +211,170 @@ describe('workspace keys', () => {
       );
     });
   });
+
+  describe('a workspace on a customer key', () => {
+    const credential = (workspaceId: string, changeRequestId = randomUUID()) => ({
+      id: randomUUID(),
+      workspaceId,
+      changeRequestId,
+      // Synthetic bytes standing in for a sealed credential.
+      ciphertext: randomBytes(40),
+      iv: randomBytes(12),
+      authTag: randomBytes(16),
+      wrappedKey: randomBytes(64),
+      rootProvider: 'openbao',
+      rootKeyRef: 'transit/envvault',
+      rootKeyVersion: 1,
+    });
+    const put = (
+      workspaceId: string,
+      provider: 'PLATFORM' | 'VAULT_TRANSIT',
+      credentialId: string | null,
+      previousWrappingExpiresAt: Date | null = null,
+    ) =>
+      repos.workspaceKeyConfigs.put({
+        workspaceId,
+        provider,
+        settings: provider === 'PLATFORM' ? {} : { address: 'https://vault.customer.example.test' },
+        credentialId,
+        changeRequestId: randomUUID(),
+        previousWrappingExpiresAt,
+        now: new Date(),
+      });
+
+    it('has no configuration until it leaves the platform key', async () => {
+      expect(await repos.workspaceKeyConfigs.get(t.workspaceId)).toBeNull();
+      expect(await repos.workspaceKeyConfigs.onCustomerKeys()).toEqual([]);
+    });
+
+    it('stores a configuration with its credential, and keeps credentials apart per workspace', async () => {
+      const mine = credential(t.workspaceId);
+      await repos.workspaceKeyConfigs.addCredential(mine);
+      await put(t.workspaceId, 'VAULT_TRANSIT', mine.id);
+      expect(await repos.workspaceKeyConfigs.get(t.workspaceId)).toMatchObject({
+        provider: 'VAULT_TRANSIT',
+        credentialId: mine.id,
+        status: 'ACTIVE',
+        settings: { address: 'https://vault.customer.example.test' },
+      });
+      expect(await repos.workspaceKeyConfigs.onCustomerKeys()).toEqual([t.workspaceId]);
+      expect(await repos.workspaceKeyConfigs.credential(t.workspaceId, mine.id)).toMatchObject({
+        id: mine.id,
+      });
+      expect(await repos.workspaceKeyConfigs.credential(other.workspaceId, mine.id)).toBeNull();
+      expect(
+        await repos.workspaceKeyConfigs.credentialOfRequest(
+          other.workspaceId,
+          mine.changeRequestId,
+        ),
+      ).toBeNull();
+    });
+
+    it('ties a credential to the provider that needs one', async () => {
+      const mine = credential(t.workspaceId);
+      await repos.workspaceKeyConfigs.addCredential(mine);
+      await expectViolation(
+        put(t.workspaceId, 'VAULT_TRANSIT', null),
+        'check',
+        'workspace_key_configs_credential_chk',
+      );
+      await expectViolation(
+        put(t.workspaceId, 'PLATFORM', mine.id),
+        'check',
+        'workspace_key_configs_credential_chk',
+      );
+      await expectViolation(
+        db.workspaceKeyConfig.create({
+          data: { workspaceId: t.workspaceId, provider: 'AWS_KMS', credentialId: mine.id },
+        }),
+        // An unknown provider breaks two rules; which one is named first is not ours to choose.
+        'check',
+      );
+    });
+
+    it('never lets a stored credential change, and keeps one that is in use', async () => {
+      const mine = credential(t.workspaceId);
+      await repos.workspaceKeyConfigs.addCredential(mine);
+      await expectTriggerRejection(
+        db.workspaceKeyCredential.update({
+          where: { id: mine.id },
+          data: { ciphertext: randomBytes(40) },
+        }),
+        /immutable/,
+      );
+      await expectViolation(
+        repos.workspaceKeyConfigs.addCredential({
+          ...credential(t.workspaceId),
+          rootProvider: 'kek',
+        }),
+        'check',
+        'workspace_key_credentials_root_chk',
+      );
+      await expectViolation(
+        repos.workspaceKeyConfigs.addCredential({
+          ...credential(t.workspaceId),
+          iv: randomBytes(8),
+        }),
+        'check',
+        'workspace_key_credentials_envelope_chk',
+      );
+      await put(t.workspaceId, 'VAULT_TRANSIT', mine.id);
+      const unused = credential(t.workspaceId);
+      await repos.workspaceKeyConfigs.addCredential(unused);
+      // Only what the configuration does not use is removed.
+      expect(await repos.workspaceKeyConfigs.deleteUnusedCredentials(t.workspaceId)).toBe(1);
+      expect(await db.workspaceKeyCredential.count()).toBe(1);
+      await expectViolation(
+        db.workspaceKeyCredential.delete({ where: { id: mine.id } }),
+        'foreign_key',
+      );
+    });
+
+    it('moves the wrapping of a key and keeps the old one until it is dropped', async () => {
+      const first = key(t.workspaceId, 1);
+      await activate(first, null);
+      const next = {
+        wrappedKey: randomBytes(70),
+        rootProvider: 'vault_transit',
+        rootKeyRef: 'transit/customer',
+        rootKeyVersion: 3,
+      };
+      expect(await repos.workspaceKeys.moveWrapping(first, next)).toBe(true);
+      // A second mover that read the old wrapping changes nothing.
+      expect(await repos.workspaceKeys.moveWrapping(first, next)).toBe(false);
+      const [stored] = await repos.workspaceKeys.versions(t.workspaceId);
+      expect(stored).toMatchObject({
+        keyId: first.keyId,
+        keyVersion: 1,
+        rootProvider: 'vault_transit',
+        rootKeyRef: 'transit/customer',
+        rootKeyVersion: 3,
+      });
+      const row = await db.encryptionKey.findUniqueOrThrow({ where: { id: first.keyId } });
+      expect(row).toMatchObject({ previousRootProvider: 'openbao', previousRootKeyVersion: 1 });
+      expect(Buffer.from(row.previousWrappedKey ?? []).equals(first.wrappedKey as Buffer)).toBe(
+        true,
+      );
+
+      expect(await repos.workspaceKeys.dropPreviousWrappings(t.workspaceId)).toBe(1);
+      expect(
+        (await db.encryptionKey.findUniqueOrThrow({ where: { id: first.keyId } }))
+          .previousWrappedKey,
+      ).toBeNull();
+      expect(await repos.workspaceKeys.dropPreviousWrappings(other.workspaceId)).toBe(0);
+    });
+
+    it('finds the workspaces whose old wrappings are due for removal', async () => {
+      const mine = credential(t.workspaceId);
+      await repos.workspaceKeyConfigs.addCredential(mine);
+      const due = new Date(Date.now() - 1_000);
+      await put(t.workspaceId, 'VAULT_TRANSIT', mine.id, due);
+      await put(other.workspaceId, 'PLATFORM', null, new Date(Date.now() + 86_400_000));
+      expect(await repos.workspaceKeyConfigs.previousWrappingsDue(new Date(), 10)).toEqual([
+        t.workspaceId,
+      ]);
+      await repos.workspaceKeyConfigs.clearPreviousWrappingExpiry(t.workspaceId);
+      expect(await repos.workspaceKeyConfigs.previousWrappingsDue(new Date(), 10)).toEqual([]);
+    });
+  });
 });
