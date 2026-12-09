@@ -54,6 +54,10 @@ export const PERMISSIONS = {
     'Replace a credential through a rotation (the replacement is created or supplied, never shown)',
   'security_alert:manage':
     'Acknowledge, assign and resolve security alerts and tune detection rules',
+  'workspace_key:read':
+    'View which key provider protects the workspace, its health and migration progress (never a credential)',
+  'workspace_key:manage':
+    'Propose and approve changes to the key that protects the workspace, including a customer managed key',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -86,6 +90,7 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permiss
   'access_policy:manage',
   'change_request:apply',
   'integration:manage',
+  'workspace_key:manage',
 ]);
 
 export function isPermissionKey(value: string): value is PermissionKey {

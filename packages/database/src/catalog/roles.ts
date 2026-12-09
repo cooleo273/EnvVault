@@ -22,6 +22,7 @@ const WORKSPACE_ADMIN: PermissionKey[] = [
   'member:manage',
   'audit:read',
   'security_alert:manage',
+  'workspace_key:read',
 ];
 
 /**
@@ -78,6 +79,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       'workspace:archive',
       'workspace:delete',
       'workspace:transfer',
+      // Changing who can unwrap every value in the workspace stays with its owners.
+      'workspace_key:manage',
     ],
   },
   {

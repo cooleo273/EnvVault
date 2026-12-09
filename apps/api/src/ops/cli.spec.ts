@@ -2,10 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateKeyring, writeKeyringFile } from '@envvault/crypto';
-import type { PrismaClient } from '@envvault/database';
+import { databaseHost, isLoopbackHost, type PrismaClient } from '@envvault/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../config/env.js';
-import { databaseHost, isLoopbackHost, runOps } from './cli.js';
+import { runOps } from './cli.js';
 import { OpsContext } from './context.js';
 
 // A name under the reserved .test domain: it never resolves, so nothing can be reached.

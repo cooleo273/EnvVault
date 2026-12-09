@@ -453,3 +453,21 @@ already held by Project Admin.
    Changing them is a separate permission. Alerts of another workspace answer `404`.
 
 Machine tokens and CLI tokens are refused on all Phase 7 routes.
+
+## 16. Workspace key permissions
+
+Two workspace permissions cover the key that protects a workspace
+([design/key-management.md](design/key-management.md), section 9).
+
+| Permission             | Built in roles   | Allows                                                                              |
+| ---------------------- | ---------------- | ----------------------------------------------------------------------------------- |
+| `workspace_key:read`   | `owner`, `admin` | Seeing which key provider protects the workspace, its health and migration progress |
+| `workspace_key:manage` | `owner`          | Proposing and approving a change of that key, including a customer managed key      |
+
+1. Neither permission reveals a credential, a key or a value.
+2. `workspace_key:manage` is marked sensitive and is not given to `admin`: whoever changes
+   the key decides who can unwrap every value in the workspace. A custom role can include it
+   deliberately.
+3. Existing workspaces receive both through `pnpm db:sync-catalog`. That command writes to
+   the database, so it prints the database host and refuses any host that is not this
+   machine unless `--database-host <host>` matches it exactly.

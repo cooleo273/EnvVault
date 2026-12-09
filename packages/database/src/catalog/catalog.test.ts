@@ -118,6 +118,15 @@ describe('permission and role catalog', () => {
     }
   });
 
+  it('lets owners and admins see the workspace key, and only owners change it', () => {
+    const holders = (permission: string) =>
+      SYSTEM_ROLES.filter((r) => (r.permissions as readonly string[]).includes(permission))
+        .map((r) => r.key)
+        .sort();
+    expect(holders('workspace_key:read')).toEqual(['admin', 'owner']);
+    expect(holders('workspace_key:manage')).toEqual(['owner']);
+  });
+
   it('keeps alert management with workspace owners and admins', () => {
     const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('security_alert:manage')).map(
       (r) => r.key,

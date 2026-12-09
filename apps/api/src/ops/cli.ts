@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { KEYRING_USAGES, type KeyringUsage } from '@envvault/crypto';
+import { checkDatabaseHost } from '@envvault/database';
 import { auditSeal, auditVerify, integrityInitKey, integrityRotateKey } from './audit-ops.js';
 import { describeFailure, OpsContext, OpsError, type OpsIo } from './context.js';
 import {
@@ -77,51 +78,19 @@ const WRITES_DATABASE: ReadonlySet<string> = new Set([
   'keyring:backup',
 ]);
 
-/** The host a connection string reaches. libpq also accepts it as a `host` parameter. */
-export function databaseHost(connectionString: string): string {
-  const url = new URL(connectionString);
-  return url.searchParams.get('host') ?? url.hostname;
-}
-
-/** True for this machine only: a loopback name or address, or a socket directory. */
-export function isLoopbackHost(host: string): boolean {
-  const name = host.replace(/^\[|\]$/g, '').toLowerCase();
-  return (
-    name === '' ||
-    name.startsWith('/') ||
-    name === 'localhost' ||
-    name === '::1' ||
-    /^127(\.\d{1,3}){3}$/.test(name)
-  );
-}
-
 /**
- * A developer's .env can point at a shared database, and a command run
- * without thinking would then write there. A writing command therefore names
- * the host it is about to change, and refuses any host that is not this
- * machine unless the operator typed that exact host.
+ * A writing command names the host it is about to change, and refuses any
+ * host that is not this machine unless the operator typed that exact host.
  */
 function guardDatabase(context: OpsContext, io: OpsIo, confirmed: string | undefined): void {
-  let host: string;
+  let check;
   try {
-    host = databaseHost(context.env.DATABASE_URL);
+    check = checkDatabaseHost(context.env.DATABASE_URL, confirmed);
   } catch {
     throw new OpsError('DATABASE_URL is not a valid connection string', 2);
   }
-  io.err(`Database host: ${host === '' ? '(local socket)' : host}`);
-  if (isLoopbackHost(host)) return;
-  if (confirmed === undefined) {
-    throw new OpsError(
-      `Refusing to write to a database that is not on this machine. To continue, repeat the command with --database-host ${host}`,
-      2,
-    );
-  }
-  if (confirmed !== host) {
-    throw new OpsError(
-      `--database-host does not match the configured host (${host}). Nothing was changed.`,
-      2,
-    );
-  }
+  io.err(`Database host: ${check.host === '' ? '(local socket)' : check.host}`);
+  if (!check.allowed) throw new OpsError(check.reason, 2);
 }
 
 function positiveInt(value: string | undefined, flag: string): number | undefined {
