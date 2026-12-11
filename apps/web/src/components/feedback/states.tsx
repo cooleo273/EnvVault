@@ -37,7 +37,7 @@ export function EmptyState({
       )}
     >
       {Icon ? (
-        <span className="grid size-10 place-items-center rounded-lg border bg-surface-muted text-muted-foreground">
+        <span className="grid size-10 place-items-center rounded-lg border border-border-strong bg-accent text-brand">
           <Icon aria-hidden="true" className="size-5" />
         </span>
       ) : null}
@@ -100,7 +100,7 @@ export function ErrorState({
         <button
           type="button"
           onClick={onRetry}
-          className="focus-ring mt-1 inline-flex h-control-sm items-center rounded-md border border-input bg-surface px-3 text-xs font-medium shadow-xs hover:bg-accent"
+          className="focus-ring mt-1 inline-flex h-control-sm items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium hover:bg-accent"
         >
           {retryLabel}
         </button>

@@ -156,7 +156,7 @@ export function DataTable<T>({
           <div
             data-density={density}
             className={cn(
-              'overflow-x-auto rounded-lg border bg-surface',
+              'card-lit overflow-x-auto rounded-lg border bg-surface',
               stickyHeader && 'md:max-h-[calc(100dvh-14rem)] md:overflow-y-auto',
             )}
             // Scrollable region must be keyboard reachable.
@@ -194,7 +194,7 @@ export function DataTable<T>({
                         scope="col"
                         aria-sort={ariaSort}
                         className={cn(
-                          'h-(--table-row-h) px-3 text-xs font-medium whitespace-nowrap text-muted-foreground first:pl-4 last:pr-4',
+                          'h-(--table-row-h) px-3 text-2xs font-medium tracking-wider whitespace-nowrap text-muted-foreground uppercase first:pl-4 last:pr-4',
                           column.align === 'end' ? 'text-right' : 'text-left',
                           column.hideBelow && HIDE_BELOW[column.hideBelow],
                           column.className,

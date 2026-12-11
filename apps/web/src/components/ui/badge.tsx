@@ -4,7 +4,7 @@ import { STATUS_TONE_CLASSES } from '@/design/tokens';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center gap-1 rounded-sm border px-1.5 py-px text-2xs font-medium whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3',
+  'inline-flex w-fit shrink-0 items-center gap-1 rounded-sm border px-1.5 py-px text-2xs font-medium tracking-wide whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
       variant: {

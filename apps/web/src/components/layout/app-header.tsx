@@ -90,7 +90,7 @@ export function AppHeader({
   // The workspace in the URL wins; otherwise the remembered one.
   const currentWorkspaceId = workspaceIdFromPath(pathname) ?? activeWorkspaceId;
   return (
-    <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-4">
+    <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur-md sm:px-4">
       <MobileNav
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}

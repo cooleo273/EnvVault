@@ -1,8 +1,8 @@
 'use client';
 
-import { KeyRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Logo } from '@/components/brand/logo';
 import { activeNavHref, type NavItem, PRIMARY_NAV, SECONDARY_NAV } from '@/config/navigation';
 import { ProjectTree } from '@/features/navigation/project-tree';
 import type { LoadNavigation } from '@/features/navigation/types';
@@ -26,13 +26,13 @@ function NavLink({
       aria-current={active ? 'page' : undefined}
       {...(onNavigate ? { onClick: onNavigate } : {})}
       className={cn(
-        'focus-ring flex h-control-sm items-center gap-2.5 rounded-md px-2 text-sm transition-colors',
+        'focus-ring relative flex h-control-sm items-center gap-2.5 rounded-md px-2 text-sm transition-colors',
         active
-          ? 'bg-accent font-medium text-foreground'
-          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+          ? 'bg-accent font-medium text-foreground before:absolute before:inset-y-1.5 before:-left-3 before:w-0.5 before:rounded-full before:bg-brand'
+          : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
       )}
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <Icon aria-hidden="true" className={cn('size-4 shrink-0', active && 'text-brand')} />
       <span className="truncate">{item.label}</span>
     </Link>
   );
@@ -70,12 +70,9 @@ export function AppSidebar({
         <Link
           href="/dashboard"
           {...(onNavigate ? { onClick: onNavigate } : {})}
-          className="focus-ring flex items-center gap-2 rounded-md text-sm font-semibold tracking-tight"
+          className="focus-ring rounded-md text-sm"
         >
-          <span className="grid size-6 place-items-center rounded-md bg-brand text-brand-foreground">
-            <KeyRound aria-hidden="true" className="size-3.5" />
-          </span>
-          EnvVault
+          <Logo className="[&>svg]:size-6" />
         </Link>
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto p-3">

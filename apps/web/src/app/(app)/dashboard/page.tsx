@@ -8,6 +8,7 @@ import { Suspense } from 'react';
 import { ErrorState, LoadingSkeleton } from '@/components/feedback/states';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
+import { ActivityPanel } from '@/features/overview/activity-panel';
 import {
   DriftPanel,
   ExpiringCredentialsPanel,
@@ -15,6 +16,7 @@ import {
   type PanelData,
   WaitingApprovalsPanel,
 } from '@/features/overview/panels';
+import { StatTiles } from '@/features/overview/stat-tiles';
 import { ReceivedInvitations } from '@/features/workspaces/received-invitations';
 import { isApiError, withApi } from '@/lib/api/server-api';
 import { resolveLanding } from '@/lib/workspaces/landing';
@@ -88,6 +90,29 @@ async function OpenAlerts({ workspaceId, allowed }: { workspaceId: string; allow
       })
     : { kind: 'denied', reason: 'Alerts are shown to people who can read the audit log.' };
   return <OpenAlertsPanel workspaceId={workspaceId} data={data} icon={ShieldAlert} />;
+}
+
+const ACTIVITY_DAYS = 30;
+
+/** Hidden when the summary cannot be read: four zeros would claim there is nothing. */
+async function Numbers({ workspaceId }: { workspaceId: string }) {
+  const summary = await withApi((api) => api.lifecycleSummary(workspaceId)).catch(() => null);
+  return summary ? <StatTiles workspaceId={workspaceId} summary={summary} /> : null;
+}
+
+async function SecurityActivity({
+  workspaceId,
+  allowed,
+}: {
+  workspaceId: string;
+  allowed: boolean;
+}) {
+  const summary = allowed
+    ? await withApi((api) => api.securitySummary(workspaceId, { days: ACTIVITY_DAYS })).catch(
+        () => null,
+      )
+    : null;
+  return <ActivityPanel workspaceId={workspaceId} summary={summary} />;
 }
 
 function PanelSkeleton({ label }: { label: string }) {
@@ -185,6 +210,14 @@ export default async function DashboardPage({
           <ReceivedInvitations invitations={invitations} />
         </section>
       ) : null}
+
+      <Suspense fallback={<PanelSkeleton label="Loading workspace numbers" />}>
+        <Numbers workspaceId={workspace.id} />
+      </Suspense>
+
+      <Suspense fallback={<PanelSkeleton label="Loading security activity" />}>
+        <SecurityActivity workspaceId={workspace.id} allowed={can('audit:read')} />
+      </Suspense>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Suspense fallback={<PanelSkeleton label="Loading expiring credentials" />}>

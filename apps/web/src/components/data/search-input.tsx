@@ -52,7 +52,7 @@ export function SearchInput({
           onKeyDown?.(event);
         }}
         className={cn(
-          'focus-ring flex h-control w-full rounded-md border border-input bg-surface pr-8 pl-8 text-sm shadow-xs',
+          'focus-ring flex h-control w-full rounded-md border border-input bg-surface pr-8 pl-8 text-sm transition-[border-color,box-shadow] hover:border-foreground/50',
           'placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
           '[&::-webkit-search-cancel-button]:appearance-none',
         )}
