@@ -11,7 +11,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const VERSION = '2.7.3';
@@ -51,12 +50,14 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-const work = mkdtempSync(join(tmpdir(), 'openbao-'));
+mkdirSync(directory, { recursive: true });
+// Beside the destination, because a rename cannot cross filesystems and the
+// temporary directory of a CI runner may be on another one.
+const work = mkdtempSync(join(directory, 'download-'));
 try {
   const file = join(work, asset);
   writeFileSync(file, archive);
   execFileSync('tar', ['-xzf', file, '-C', work, 'bao']);
-  mkdirSync(directory, { recursive: true });
   renameSync(join(work, 'bao'), binary);
   chmodSync(binary, 0o755);
 } finally {
