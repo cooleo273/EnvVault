@@ -145,6 +145,12 @@ src/
   idempotency/            IdempotencyInterceptor (`@Idempotent()` on mutations)
   retention/              Retention policies, purge runs and the maintenance worker
   ops/                    Operator CLI (`pnpm ops`): keys, keyring backups, audit
+  collaboration/          CollaborationModule: change requests, the executor, comments,
+                          the approval inbox, temporary access, secret shares and their
+                          sweep; writes go through SecretVault and SnapshotService
+  lifecycle/              LifecycleModule: lifecycle policies and status, rotation
+                          requests, the rotation engine and its worker, provider adapters,
+                          expiry warnings, detection rules and security alerts
 ```
 
 New domains (workspaces, projects, environments, secrets) are added as feature modules
@@ -317,6 +323,79 @@ Details: [integrations/github-oidc.md](integrations/github-oidc.md),
 Details: [integrations/vercel.md](integrations/vercel.md),
 [integrations/docker.md](integrations/docker.md),
 [integrations/cloud-runtime.md](integrations/cloud-runtime.md).
+
+### 4.12 Approvals and collaboration (Phase 6)
+
+One module, `collaboration/`, holds everything reviewed or time limited. It owns no
+cryptography and no authorization rules of its own:
+
+| Concern              | Reuses                                                                      |
+| -------------------- | --------------------------------------------------------------------------- |
+| Encrypting proposals | `SecretVault.seal`, the same envelope and key as a secret version           |
+| Applying a change    | The existing secret services and `SnapshotService.restore`                  |
+| Who may do what      | The global guard, `evaluateProjectAccess`, `evaluateEnvironmentPermissions` |
+| Temporary access     | `access_policies` with `expiresAt`; the evaluation code is unchanged        |
+| Notifications        | `NotificationsService` from Phase 5C                                        |
+| Rate limits          | `SensitiveRateLimiter` with four new actions                                |
+| Step up, idempotency | The existing guard and interceptor                                          |
+
+The executor is the only component that turns approvals into writes. It moves a request from
+`APPROVED` to `EXECUTING` under a row lock after rechecking everything, then applies all items
+and records `APPLIED` in one transaction. The write gate in `SecretAuthorizationService`
+refuses direct writes on reviewed environments and lets the executor through by the request id
+it carries, never by role.
+
+A single in process sweep (`CollaborationWorkerService`) expires requests, fails requests stuck
+in `EXECUTING`, closes ended grants and shares and sends the related notifications. It is
+housekeeping: expiry of requests, grants and shares is enforced where they are used. No queue,
+socket or other realtime infrastructure was added; open pages refresh on navigation and after
+actions.
+
+Details: [collaboration/change-requests.md](collaboration/change-requests.md),
+[collaboration/approvals.md](collaboration/approvals.md),
+[collaboration/temporary-access.md](collaboration/temporary-access.md),
+[collaboration/secret-sharing.md](collaboration/secret-sharing.md).
+
+### 4.13 Secret lifecycle, rotation and monitoring (Phase 7)
+
+One module, `lifecycle/`. Like `collaboration/` it owns no cryptography and no authorization
+rules of its own:
+
+| Concern                 | Reuses                                                                     |
+| ----------------------- | -------------------------------------------------------------------------- |
+| Encrypting replacements | `SecretVault.seal`, sealed for the version id the replacement becomes      |
+| Storing a rotated value | `SecretRepository.update`, the same path as any change of a secret         |
+| Approval                | Change requests of kind `SECRET_ROTATION` and the Phase 6 decision rules   |
+| Synchronisation         | `IntegrationSyncService`, as ordinary Phase 5B and 5C jobs                 |
+| Background access       | `backgroundCaller` and `backgroundEnvironment` from the integration worker |
+| Notifications           | `NotificationsService`, with two new preference categories                 |
+| Rate limits, step up    | `SensitiveRateLimiter` with one new action; the existing step up check     |
+
+Three parts:
+
+1. **Status** is calculated, not stored. Health comes from the recorded expiry on every read;
+   workflow comes from the credential's rotations. The same rule exists in
+   `@envvault/shared` and as SQL in `LifecycleRepository`, and a test compares them.
+2. **The rotation engine** runs a rotation as eight recorded steps (authorize, create,
+   validate, store, synchronise, activate, revoke, complete). Its durability mirrors the
+   integration worker without sharing its tables: a claim with `FOR UPDATE SKIP LOCKED`, a
+   renewed lease, writes conditional on the lease, an in flight mark around each provider
+   call, bounded backoff and recovery of abandoned work. The previous credential is revoked
+   only in the last step. A provider answer that leaves the outcome unknown stops the rotation
+   for a person (`NEEDS_ATTENTION`) unless repeating is provably safe.
+3. **The monitor** runs on the same worker pass: it queues due schedules (one per due date,
+   by a unique idempotency key), sends expiry warnings once per threshold, evaluates detection
+   rules over the audit log and escalates unattended alerts.
+
+Provider adapters implement one interface and are registered in code. A policy can only name
+a registered key and settings the adapter declares, so no request goes to an address a user
+typed. A mock adapter (disabled in production) and an unavailable scaffold ship; no adapter
+for a real issuer exists yet.
+
+Details: [security/credential-lifecycle.md](security/credential-lifecycle.md),
+[security/credential-rotation.md](security/credential-rotation.md),
+[security/security-monitoring.md](security/security-monitoring.md),
+[security/rotation-recovery.md](security/rotation-recovery.md).
 
 ## 5. Web (apps/web)
 
@@ -528,10 +607,15 @@ The `verify` job also fails when `packages/github-action/dist` differs from a fr
   project Integrations page; the action is not published. Phase 5B adds the Vercel
   integration (manual, previewed synchronisation), `envvault docker run|compose`
   and cloud runtime worker examples; it is not validated against live Vercel or a
-  Docker daemon.
+  Docker daemon. Phase 5C adds the durable sync engine (jobs, attempts, leases, recovery),
+  automation rules, the approval gate, connection health, drift reports, notifications and
+  the integrations dashboard; see [integrations/sync-engine.md](integrations/sync-engine.md).
 - Readiness is evaluated on request; snapshots are manual (no schedules or retention).
-- Protected-environment approvals are modelled (`required_approvals`, change request
-  tables) but not enforced; no approval workflow runs yet.
+- Protected-environment change requests are modelled (`required_approvals`, change request
+  tables) but not enforced. Only integration runs and automation policies have an approval
+  gate (Phase 5C); broader workflows are Phase 6.
+- Background work (retention, audit seals, the integration worker) runs inside API instances,
+  polling PostgreSQL. There is no separate worker process.
 - The OpenAPI route table is registered by hand next to the controllers (kept honest by a
   test), not derived from decorators.
 - Outbound email is not configured: invitation links are shared manually (see

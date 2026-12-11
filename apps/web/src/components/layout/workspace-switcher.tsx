@@ -44,7 +44,8 @@ export function WorkspaceSwitcher({
           variant="ghost"
           size="sm"
           className="max-w-32 justify-start px-2 text-foreground sm:max-w-56"
-          aria-label={`Switch workspace (current: ${label})`}
+          // Starts with the visible text, so speaking what is on screen activates it.
+          aria-label={`${label}, switch workspace`}
         >
           <span className="grid size-5 shrink-0 place-items-center rounded-sm border bg-surface text-muted-foreground">
             <Building2 aria-hidden="true" className="size-3" />
@@ -56,11 +57,11 @@ export function WorkspaceSwitcher({
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
         {unavailable ? (
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
+          <p className="px-2 pb-2 text-sm text-muted-foreground">
             Your workspaces could not be loaded. Refresh the page to try again.
           </p>
         ) : workspaces.length === 0 ? (
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
+          <p className="px-2 pb-2 text-sm text-muted-foreground">
             You don’t belong to any workspace yet.
           </p>
         ) : (

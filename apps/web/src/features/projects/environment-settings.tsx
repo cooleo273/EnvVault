@@ -61,8 +61,8 @@ function Message({ state }: { state: FormState }) {
 
 /**
  * EnvironmentProtectionSettings. Changes are confirmed; removing protection
- * requires the password (step-up). Approval counts are stored for the future
- * approval workflow and are not enforced yet — the UI says so.
+ * requires the password (step up). An approval count above zero makes the API
+ * refuse direct variable writes in favour of change requests.
  */
 export function EnvironmentProtectionSettings({
   ids,
@@ -96,7 +96,7 @@ export function EnvironmentProtectionSettings({
       description="Protected environments (typically production) require environment:protect for every change and never inherit secret access from project roles."
       badge={
         environment.isProtected ? (
-          <span className="inline-flex items-center gap-1 rounded-sm border border-warning-border bg-warning-subtle px-1.5 py-px text-2xs font-medium text-warning">
+          <span className="inline-flex items-center gap-1 rounded-sm border border-protected-border bg-protected-subtle px-1.5 py-px text-2xs font-medium text-protected">
             <ShieldCheck aria-hidden="true" className="size-3" />
             Protected
           </span>
@@ -135,8 +135,8 @@ export function EnvironmentProtectionSettings({
                 description="Data-plane access (secret values, deployments) must be granted explicitly here."
               />
               <FormField
-                label="Required approvals (planned)"
-                description="Stored for the change-approval workflow of a later phase. Not enforced yet."
+                label="Required approvals"
+                description="Above zero, variables here can only change through a change request with this many approvals. Zero keeps direct writes."
                 {...fieldError(state, 'requiredApprovals')}
               >
                 {(control) => (

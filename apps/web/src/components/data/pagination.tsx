@@ -38,7 +38,7 @@ export function Pagination({
   if (totalItems !== undefined && pageSize !== undefined) {
     const start = totalItems === 0 ? 0 : (current - 1) * pageSize + 1;
     const end = Math.min(current * pageSize, totalItems);
-    summary = `${numberFormat.format(start)}–${numberFormat.format(end)} of ${numberFormat.format(totalItems)}`;
+    summary = `${numberFormat.format(start)} to ${numberFormat.format(end)} of ${numberFormat.format(totalItems)}`;
   }
 
   return (

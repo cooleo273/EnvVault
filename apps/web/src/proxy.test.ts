@@ -32,8 +32,6 @@ describe('proxy (route protection)', () => {
       'workspaces',
       'projects',
       'members',
-      'audit-logs',
-      'integrations',
       'notifications',
       'settings',
     ]) {

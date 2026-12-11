@@ -4,7 +4,7 @@ A centralized environment variable and secrets management platform for developer
 teams and enterprises: workspaces, projects, unlimited custom environments, and
 encrypted, versioned, audited secrets.
 
-> **Status: Phase 5B (Vercel, Docker and cloud runtime integrations).**
+> **Status: Phase 7 (secret lifecycle, credential rotation and security monitoring).**
 > Authentication runs on **Neon Auth**. Workspaces, members and invitations (Phase 1), and
 > projects, custom environments and per environment access (Phase 2), are implemented.
 > Phase 3A added envelope encryption (AES-256-GCM, one data key per secret version); Phase 3B
@@ -18,6 +18,16 @@ encrypted, versioned, audited secrets.
 > Phase 5A lets GitHub Actions workflows authenticate with OIDC through trust bindings and adds an
 > EnvVault action that runs a command with the values; Phase 5B adds a previewed, manual Vercel
 > synchronisation, `envvault docker run|compose` and cloud runtime worker examples.
+> Phase 5C adds durable integration jobs, opt in automation, independent approval,
+> monitoring and internal notifications. See the
+> [verification report](docs/integrations/phase-5c-verification.md).
+> Phase 6 adds reviewed change requests with multiple approvers, comments, an approval inbox,
+> temporary access that ends by itself, and expiring shares of single values. See
+> [docs/collaboration](docs/collaboration/change-requests.md).
+> Phase 7 adds lifecycle policies with expiry tracking, credential rotation on a durable
+> worker with a provider framework (a mock provider only; no real issuer yet), rotation
+> approvals, and security alerts built from the audit log. See
+> [docs/security](docs/security/credential-lifecycle.md).
 > **Do not store real secrets in EnvVault yet**: keys are self managed on the API host and the
 > remaining production blockers are listed in
 > [docs/security-hardening.md](docs/security-hardening.md#10-remaining-risks-and-production-blockers).
@@ -67,7 +77,13 @@ integration, its OIDC trust model and CI security;
 [docs/integrations/vercel.md](docs/integrations/vercel.md),
 [docs/integrations/docker.md](docs/integrations/docker.md) and
 [docs/integrations/cloud-runtime.md](docs/integrations/cloud-runtime.md) cover Vercel, Docker and
-cloud runtimes. [docs/roadmap.md](docs/roadmap.md)
+cloud runtimes.
+[docs/security/credential-lifecycle.md](docs/security/credential-lifecycle.md),
+[docs/security/credential-rotation.md](docs/security/credential-rotation.md),
+[docs/security/security-monitoring.md](docs/security/security-monitoring.md) and
+[docs/security/rotation-recovery.md](docs/security/rotation-recovery.md) cover lifecycle
+policies and status, how a rotation runs and what it guarantees, alerts and detection rules,
+and what to do when a rotation stops halfway. [docs/roadmap.md](docs/roadmap.md)
 lists completed and planned phases. The API's OpenAPI document is served
 at `GET /api/v1/openapi.json`, and `/developers/api` in the web app renders it. UI conventions are in
 [docs/design-system.md](docs/design-system.md); open `/design-system` in the running
@@ -120,7 +136,8 @@ pnpm infra:up
 pnpm infra:ps        # wait until both services report "healthy"
 
 # 4. Apply database migrations, align built-in roles, load the development seed
-pnpm db:migrate:deploy
+#    (both refuse a database host that is not this machine unless --database-host names it)
+pnpm db:migrate
 pnpm db:sync-catalog
 pnpm db:seed
 
@@ -191,7 +208,12 @@ See [docs/integrations/github-actions.md](docs/integrations/github-actions.md) a
 ### Vercel and Docker
 
 Project → Integrations → Vercel connects a Vercel team with an access token (stored encrypted),
-maps environments to Vercel targets, and copies values only after a preview you confirm.
+maps environments to Vercel targets, and copies values only after a preview you confirm. Runs are
+durable jobs with retries and recovery ([sync engine](docs/integrations/sync-engine.md)).
+[Automation rules](docs/integrations/automation.md) are opt in, need approval on protected
+targets, and act with their creator's access at run time.
+[Connection health and drift](docs/integrations/monitoring.md) never claim more than the provider
+can show, and [notifications](docs/integrations/notifications.md) report what needs attention.
 
 ```bash
 envvault docker run --env development -- --rm my-app:latest   # values as --env KEY, never on the command line
@@ -227,31 +249,31 @@ See [docs/developer-guide.md](docs/developer-guide.md) and `examples/`.
 
 Run from the repository root:
 
-| Command                                                    | Description                                                                   |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `pnpm dev`                                                 | Start web (`:3000`) and API (`:4000`) in watch mode                           |
-| `pnpm dev:web` / `dev:api`                                 | Start a single app                                                            |
-| `pnpm build`                                               | Build all packages and apps                                                   |
-| `pnpm lint`                                                | ESLint across the monorepo                                                    |
-| `pnpm typecheck`                                           | TypeScript checks (strict mode) across the monorepo                           |
-| `pnpm test`                                                | Unit tests and API tests without a database                                   |
-| `pnpm test:e2e`                                            | Playwright browser tests for the web app (run `pnpm build` first)             |
-| `pnpm test:e2e:auth`                                       | Full stack auth tests: Next.js, API and Postgres (needs `E2E_DATABASE_URL`)   |
-| `pnpm format` / `format:check`                             | Prettier write / check                                                        |
-| `pnpm test:integration`                                    | Database and API integration tests (needs `TEST_DATABASE_URL`)                |
-| `pnpm db:generate`                                         | Regenerate the Prisma client                                                  |
-| `pnpm db:migrate:deploy` / `db:migrate:status`             | Apply / inspect migrations                                                    |
-| `pnpm db:migrate:dev`                                      | Create and apply a new migration (development)                                |
-| `pnpm db:sync-catalog`                                     | Align permissions and built in roles of every workspace (idempotent)          |
-| `pnpm db:check-drift`                                      | Fail if the database differs from the Prisma schema                           |
-| `pnpm db:seed`                                             | Load safe development data (refuses `NODE_ENV=production`)                    |
-| `pnpm infra:up` / `infra:down` / `infra:logs` / `infra:ps` | Manage local Docker services                                                  |
-| `pnpm crypto:init:dev`                                     | Create the development encryption keyring (once; refuses to overwrite)        |
-| `pnpm crypto:rotate:dev` / `crypto:status:dev`             | Add a new active key version / list key versions (never prints keys)          |
-| `pnpm ops <command>`                                       | Operator tool: keys, rewrap, keyring backups, audit seals (`pnpm ops --help`) |
-| `pnpm scan:secrets`                                        | Scan tracked files for key material and credentials                           |
-| `pnpm audit:deps`                                          | Fail on high or critical advisories in production dependencies                |
-| `pnpm --filter @envvault/api bench` / `drill`              | Performance measurements / disaster recovery drill (disposable databases)     |
+| Command                                                    | Description                                                                                                                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                 | Start web (`:3000`) and API (`:4000`) in watch mode                                                                                      |
+| `pnpm dev:web` / `dev:api`                                 | Start a single app                                                                                                                       |
+| `pnpm build`                                               | Build all packages and apps                                                                                                              |
+| `pnpm lint`                                                | ESLint across the monorepo                                                                                                               |
+| `pnpm typecheck`                                           | TypeScript checks (strict mode) across the monorepo                                                                                      |
+| `pnpm test`                                                | Unit tests and API tests without a database                                                                                              |
+| `pnpm test:e2e`                                            | Playwright browser tests for the web app (run `pnpm build` first)                                                                        |
+| `pnpm test:e2e:auth`                                       | Full stack auth tests: Next.js, API and Postgres (needs `E2E_DATABASE_URL`)                                                              |
+| `pnpm format` / `format:check`                             | Prettier write / check                                                                                                                   |
+| `pnpm test:integration`                                    | Database and API integration tests (needs `TEST_DATABASE_URL`)                                                                           |
+| `pnpm db:generate`                                         | Regenerate the Prisma client                                                                                                             |
+| `pnpm db:migrate` / `db:migrate:status`                    | Apply / inspect migrations. `db:migrate` checks the database host first; never run raw `prisma migrate deploy` against a remote database |
+| `pnpm db:migrate:dev`                                      | Create and apply a new migration (development)                                                                                           |
+| `pnpm db:sync-catalog`                                     | Align permissions and built in roles of every workspace (idempotent)                                                                     |
+| `pnpm db:check-drift`                                      | Fail if the database differs from the Prisma schema                                                                                      |
+| `pnpm db:seed`                                             | Load safe development data (refuses `NODE_ENV=production`)                                                                               |
+| `pnpm infra:up` / `infra:down` / `infra:logs` / `infra:ps` | Manage local Docker services                                                                                                             |
+| `pnpm crypto:init:dev`                                     | Create the development encryption keyring (once; refuses to overwrite)                                                                   |
+| `pnpm crypto:rotate:dev` / `crypto:status:dev`             | Add a new active key version / list key versions (never prints keys)                                                                     |
+| `pnpm ops <command>`                                       | Operator tool: keys, rewrap, keyring backups, audit seals (`pnpm ops --help`)                                                            |
+| `pnpm scan:secrets`                                        | Scan tracked files for key material and credentials                                                                                      |
+| `pnpm audit:deps`                                          | Fail on high or critical advisories in production dependencies                                                                           |
+| `pnpm --filter @envvault/api bench` / `drill`              | Performance measurements / disaster recovery drill (disposable databases)                                                                |
 
 ### Database
 
@@ -337,6 +359,18 @@ git-ignored; only `*.env.example` templates with placeholder values are committe
   limited to metadata and runtime loading, and their credentials are stored as keyed digests,
   shown once and exchanged for 15 minute tokens
   ([machine-identities.md](docs/machine-identities.md)).
+- Where a protected environment asks for reviewers, nobody writes to it directly, whatever
+  their role: changes arrive as change requests that someone else approves
+  ([change-requests.md](docs/collaboration/change-requests.md)).
+- A shared value is never copied: a share points at one encrypted version, a link stores only
+  the digest of its token, and comments are not encrypted, so keep values out of them
+  ([secret-sharing.md](docs/collaboration/secret-sharing.md)).
+- A credential rotation revokes the previous credential last, after the replacement was
+  validated, stored, synchronised and activated, and automatic rotation is off unless a policy
+  turns it on. Only a mock provider ships, so no real credential is rotated at an issuer yet
+  ([credential-rotation.md](docs/security/credential-rotation.md)).
+- Security alerts are reasons to look. No alert revokes, blocks or rotates anything by itself
+  ([security-monitoring.md](docs/security/security-monitoring.md)).
 - The local Docker setup is for development only.
 
 ## Contributing

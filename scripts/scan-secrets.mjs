@@ -2,11 +2,12 @@
 /*
  * Scans files tracked by Git (and staged changes) for credentials and key
  * material: EnvVault keyrings, recovery keys, backups and integrity keys,
- * EnvVault service credentials and access tokens, private keys, cloud and service tokens, and database URLs with real
+ * EnvVault service credentials, access tokens and share link tokens, private keys, cloud and service tokens, and database URLs with real
  * passwords. Prints file and line only, never the match.
  *
  *   node scripts/scan-secrets.mjs           # tracked files
  *   node scripts/scan-secrets.mjs --staged  # what the next commit would add
+ *   node scripts/scan-secrets.mjs --include-untracked  # current work, including new files
  *
  * A dedicated scanner (gitleaks) also runs in CI; this one needs no install.
  */
@@ -30,6 +31,7 @@ const RULES = [
   // CLI access and CLI refresh tokens.
   ['EnvVault service credential', /\bevv_sk_[A-Za-z0-9]{16}_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/],
   ['EnvVault access token', /\bevv_(?:mt|at|rt)_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/],
+  ['EnvVault share link token', /\bevs_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/],
   ['AWS access key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ['GitHub token', /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{60,}\b/],
   ['Neon API key', /\bnapi_[a-z0-9]{40,}\b/],
@@ -51,7 +53,9 @@ const MAX_BYTES = 2 * 1024 * 1024;
 function files(staged) {
   const args = staged
     ? ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z']
-    : ['ls-files', '-z'];
+    : process.argv.includes('--include-untracked')
+      ? ['ls-files', '--cached', '--others', '--exclude-standard', '-z']
+      : ['ls-files', '-z'];
   return execFileSync('git', args, { encoding: 'utf8' }).split('\0').filter(Boolean);
 }
 
@@ -102,4 +106,6 @@ if (findings.length > 0) {
   );
   process.exit(1);
 }
-process.stdout.write(`No secrets found in ${staged ? 'staged changes' : 'tracked files'}.\n`);
+process.stdout.write(
+  `No secrets found in ${staged ? 'staged changes' : process.argv.includes('--include-untracked') ? 'tracked and untracked files' : 'tracked files'}.\n`,
+);

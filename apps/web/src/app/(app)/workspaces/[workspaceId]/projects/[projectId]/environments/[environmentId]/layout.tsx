@@ -1,13 +1,11 @@
-import { ENVIRONMENT_KIND_LABELS, type EnvironmentSummary } from '@envvault/shared';
+import { ENVIRONMENT_KIND_LABELS } from '@envvault/shared';
 import { Archive, ShieldCheck } from 'lucide-react';
 import { StatusBadge } from '@/components/feedback/status-badge';
-import { EnvironmentSelector } from '@/features/projects/environment-selector';
 import { EnvironmentIcon } from '@/features/projects/visual';
 import { WorkspaceTabs } from '@/features/workspaces/workspace-tabs';
-import { withApi } from '@/lib/api/server-api';
-import { environmentPath, getEnvironment, projectPath } from '@/lib/projects/server';
+import { environmentPath, getEnvironment } from '@/lib/projects/server';
 
-/** Environment frame: identity, protection status, switcher and tabs. */
+/** Environment frame: identity, protection status and tabs. The switcher is in the breadcrumb. */
 export default async function EnvironmentLayout({
   children,
   params,
@@ -16,12 +14,7 @@ export default async function EnvironmentLayout({
   params: Promise<{ workspaceId: string; projectId: string; environmentId: string }>;
 }) {
   const { workspaceId, projectId, environmentId } = await params;
-  const [environment, siblings] = await Promise.all([
-    getEnvironment(workspaceId, projectId, environmentId),
-    withApi((api) => api.listEnvironments(workspaceId, projectId, { status: 'all', pageSize: 200 }))
-      .then((r) => r.items)
-      .catch(() => [] as EnvironmentSummary[]),
-  ]);
+  const environment = await getEnvironment(workspaceId, projectId, environmentId);
   const base = environmentPath(workspaceId, projectId, environmentId);
   const can = (p: string) => environment.permissions.includes(p);
   const tabs = [
@@ -30,6 +23,7 @@ export default async function EnvironmentLayout({
       ? [
           { href: `${base}/readiness`, label: 'Readiness' },
           { href: `${base}/snapshots`, label: 'Snapshots' },
+          { href: `${base}/shares`, label: 'Shares' },
         ]
       : []),
     ...(can('environment:update') || can('environment:protect') || can('access_policy:manage')
@@ -59,7 +53,7 @@ export default async function EnvironmentLayout({
               dot={false}
             />
             {environment.isProtected ? (
-              <span className="inline-flex items-center gap-1 rounded-sm border border-warning-border bg-warning-subtle px-1.5 py-px text-2xs font-medium text-warning">
+              <span className="inline-flex items-center gap-1 rounded-sm border border-protected-border bg-protected-subtle px-1.5 py-px text-2xs font-medium text-protected">
                 <ShieldCheck aria-hidden="true" className="size-3" />
                 Protected
               </span>
@@ -73,11 +67,6 @@ export default async function EnvironmentLayout({
             {environment.description ? ` · ${environment.description}` : ''}
           </p>
         </div>
-        <EnvironmentSelector
-          environments={siblings}
-          currentId={environment.id}
-          baseHref={`${projectPath(workspaceId, projectId)}/environments`}
-        />
       </div>
       {environment.status === 'ARCHIVED' ? (
         <p role="status" className="flex items-center gap-2 text-sm text-warning">

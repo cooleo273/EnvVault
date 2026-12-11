@@ -71,7 +71,7 @@ export function SnapshotList({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-xs text-muted-foreground">
+        <p className="flex-1 text-sm text-muted-foreground">
           A snapshot records each variable&apos;s name, metadata and value version. Values stay
           encrypted in the version history and are never copied into the snapshot.
         </p>

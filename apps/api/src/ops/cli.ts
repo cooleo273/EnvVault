@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { KEYRING_USAGES, type KeyringUsage } from '@envvault/crypto';
+import { checkDatabaseHost } from '@envvault/database';
 import { auditSeal, auditVerify, integrityInitKey, integrityRotateKey } from './audit-ops.js';
 import { describeFailure, OpsContext, OpsError, type OpsIo } from './context.js';
 import {
@@ -9,6 +10,12 @@ import {
   keysInit,
   recoveryKeyGenerate,
 } from './keyring-ops.js';
+import {
+  keysMigrate,
+  keysMigrationStatus,
+  printMigration,
+  verifyAllEnvelopes,
+} from './key-migration.js';
 import {
   keysRetire,
   keysRotate,
@@ -30,6 +37,14 @@ Keys (need DATABASE_URL and ENCRYPTION_KEYRING_FILE):
   keys:retire --version n --backup <file> --recovery-key-file <file> --confirm <key id>
                                        Destroy an unreferenced "decrypt-only" version
 
+Workspace keys (need ENCRYPTION_PROVIDER=openbao; keys:migrate also needs
+ENCRYPTION_LEGACY_KEYRING_FILE, so it works only before cut over):
+  keys:migrate [--to local] [--dry-run] [--batch-size n] [--max-failures n]
+                                       Move data keys onto workspace keys, or with
+                                       --to local back onto the old keyring (resumable)
+  keys:status                          Which provider wraps how many envelopes
+  keys:verify [--limit n]              Authenticate every envelope of every kind
+
 Keyring backup and recovery (files only unless noted):
   keys:init --out <file> [--usage self-managed|development]
   keyring:recovery-key --out <file>
@@ -44,7 +59,39 @@ Audit integrity (need DATABASE_URL and INTEGRITY_KEY_FILE):
   audit:verify [--chain <id>] [--expect-head <chain:seq:mac> ...]
                                        Recompute every seal; compare heads recorded elsewhere
 
+Commands that write to the database (keys:migrate, keys:rewrap, keys:rotate,
+keys:retire, audit:seal, keyring:backup) print its host first, and refuse a
+host that is not this machine unless given --database-host <that exact host>.
+
 Nothing here prints key material, recovery keys or secret values.`;
+
+/**
+ * Commands that write to the database. `keyring:backup` writes one audit
+ * event unless it is told not to record.
+ */
+const WRITES_DATABASE: ReadonlySet<string> = new Set([
+  'keys:migrate',
+  'keys:rewrap',
+  'keys:rotate',
+  'keys:retire',
+  'audit:seal',
+  'keyring:backup',
+]);
+
+/**
+ * A writing command names the host it is about to change, and refuses any
+ * host that is not this machine unless the operator typed that exact host.
+ */
+function guardDatabase(context: OpsContext, io: OpsIo, confirmed: string | undefined): void {
+  let check;
+  try {
+    check = checkDatabaseHost(context.env.DATABASE_URL, confirmed);
+  } catch {
+    throw new OpsError('DATABASE_URL is not a valid connection string', 2);
+  }
+  io.err(`Database host: ${check.host === '' ? '(local socket)' : check.host}`);
+  if (!check.allowed) throw new OpsError(check.reason, 2);
+}
 
 function positiveInt(value: string | undefined, flag: string): number | undefined {
   if (value === undefined) return undefined;
@@ -82,6 +129,7 @@ export async function runOps(
         full: { type: 'boolean' },
         chain: { type: 'string' },
         'expect-head': { type: 'string', multiple: true },
+        'database-host': { type: 'string' },
         help: { type: 'boolean' },
       },
     });
@@ -103,9 +151,28 @@ export async function runOps(
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   try {
+    if (WRITES_DATABASE.has(command) && !(command === 'keyring:backup' && v['no-record'])) {
+      guardDatabase(context, io, v['database-host']);
+    }
     switch (command) {
       case 'keys:status':
-        return await keysStatus(context);
+        return context.env.ENCRYPTION_PROVIDER === 'openbao'
+          ? await keysMigrationStatus(context)
+          : await keysStatus(context);
+      case 'keys:migrate': {
+        if (v.to !== undefined && v.to !== 'local') {
+          throw new OpsError('--to accepts only "local"', 2);
+        }
+        const dryRun = v['dry-run'] === true;
+        const report = await keysMigrate(context, {
+          to: v.to === 'local' ? 'local' : 'kek',
+          dryRun,
+          batchSize: positiveInt(v['batch-size'], '--batch-size') ?? 100,
+          maxFailures: positiveInt(v['max-failures'], '--max-failures'),
+          signal: controller.signal,
+        });
+        return printMigration(context, report, dryRun);
+      }
       case 'keys:rotate':
         return await keysRotate(context, v.confirm);
       case 'keys:rewrap': {
@@ -119,6 +186,17 @@ export async function runOps(
         return printRewrap(context, report, dryRun);
       }
       case 'keys:verify': {
+        if (context.env.ENCRYPTION_PROVIDER === 'openbao') {
+          const all = await verifyAllEnvelopes(context, {
+            limit: positiveInt(v.limit, '--limit'),
+            batchSize: 200,
+          });
+          io.out(`Checked ${String(all.checked)} envelopes: ${String(all.failed.length)} failed.`);
+          for (const failure of all.failed.slice(0, 50)) {
+            io.err(`  failed ${failure.kind} ${failure.id}: ${failure.code}`);
+          }
+          return all.failed.length > 0 ? 1 : 0;
+        }
         const report = await verifyEnvelopes(context, {
           keyVersion: positiveInt(v['key-version'], '--key-version'),
           limit: positiveInt(v.limit, '--limit'),

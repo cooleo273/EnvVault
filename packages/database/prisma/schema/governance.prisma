@@ -1,31 +1,56 @@
 /// Proposed set of secret changes for a (typically protected) environment.
 model ChangeRequest {
-  id                String              @id @default(uuid(7)) @db.Uuid
-  workspaceId       String              @map("workspace_id") @db.Uuid
-  projectId         String              @map("project_id") @db.Uuid
-  environmentId     String              @map("environment_id") @db.Uuid
-  title             String              @db.VarChar(200)
-  description       String?             @db.VarChar(5000)
-  status            ChangeRequestStatus @default(OPEN)
-  /// Snapshot of the environment's approval requirement at creation time.
-  requiredApprovals Int                 @map("required_approvals")
-  requestedById     String              @map("requested_by_id") @db.Uuid
-  appliedById       String?             @map("applied_by_id") @db.Uuid
-  appliedAt         DateTime?           @map("applied_at") @db.Timestamptz(3)
-  closedAt          DateTime?           @map("closed_at") @db.Timestamptz(3)
-  expiresAt         DateTime?           @map("expires_at") @db.Timestamptz(3)
-  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  workspaceId        String              @map("workspace_id") @db.Uuid
+  /// Null, together with environmentId, only for a request that belongs to the workspace
+  /// itself (kind WORKSPACE_KEY_CHANGE). A check constraint ties the two to the kind.
+  projectId          String?             @map("project_id") @db.Uuid
+  environmentId      String?             @map("environment_id") @db.Uuid
+  title              String              @db.VarChar(200)
+  description        String?             @db.VarChar(5000)
+  kind               ChangeRequestKind   @default(SECRET_CHANGE)
+  status             ChangeRequestStatus @default(PENDING_REVIEW)
+  /// Counts up whenever the proposal changes. Approvals name the revision they saw.
+  revision           Int                 @default(1)
+  /// SHA-256 of the canonical proposal: operations, targets, expected revisions
+  /// and proposed version ids. Never derived from plaintext.
+  proposalDigest     String?             @map("proposal_digest") @db.VarChar(64)
+  /// Counts and names for reviewers. Never values.
+  summary            Json                @default("{}") @db.JsonB
+  /// What a request other than a secret change asks for. Never values.
+  payload            Json                @default("{}") @db.JsonB
+  /// Result of applying: a code and counts.
+  outcome            Json?               @db.JsonB
+  /// The environment's requirement when the request was submitted; read again when it is applied.
+  requiredApprovals  Int                 @map("required_approvals")
+  requestedById      String              @map("requested_by_id") @db.Uuid
+  appliedById        String?             @map("applied_by_id") @db.Uuid
+  appliedAt          DateTime?           @map("applied_at") @db.Timestamptz(3)
+  submittedAt        DateTime?           @map("submitted_at") @db.Timestamptz(3)
+  executionStartedAt DateTime?           @map("execution_started_at") @db.Timestamptz(3)
+  closedAt           DateTime?           @map("closed_at") @db.Timestamptz(3)
+  expiresAt          DateTime?           @map("expires_at") @db.Timestamptz(3)
+  /// Set when a workspace request waits out a delay in place of a second decision.
+  executeAfter       DateTime?           @map("execute_after") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  environment Environment         @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "change_requests_environment_fkey")
-  requestedBy User                @relation("ChangeRequestRequestedBy", fields: [requestedById], references: [id], onDelete: NoAction)
-  appliedBy   User?               @relation("ChangeRequestAppliedBy", fields: [appliedById], references: [id], onDelete: NoAction)
-  items       ChangeRequestItem[]
-  approvals   ChangeApproval[]
+  workspace             Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  environment           Environment?            @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "change_requests_environment_fkey")
+  requestedBy           User                    @relation("ChangeRequestRequestedBy", fields: [requestedById], references: [id], onDelete: NoAction)
+  appliedBy             User?                   @relation("ChangeRequestAppliedBy", fields: [appliedById], references: [id], onDelete: NoAction)
+  items                 ChangeRequestItem[]
+  approvals             ChangeApproval[]
+  reviewers             ChangeRequestReviewer[]
+  comments              ChangeRequestComment[]
+  temporaryAccessGrants TemporaryAccessGrant[]
+  rotation              CredentialRotation?
 
   @@unique([workspaceId, id])
   @@index([environmentId, status])
   @@index([requestedById])
+  @@index([workspaceId, status, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
   @@map("change_requests")
 }
 
@@ -48,6 +73,15 @@ model ChangeRequestItem {
   algorithm        EncryptionAlgorithm?
   envelopeVersion  Int?                  @map("envelope_version")
   encryptionKeyId  String?               @map("encryption_key_id") @db.Uuid
+  /// Key version reported by the KMS for the proposed value, as on SecretVersion.
+  kmsKeyVersion    String?               @map("kms_key_version") @db.VarChar(255)
+  /// The variable's revision when the proposal was written; applying needs it unchanged.
+  expectedRevision Int?                  @map("expected_revision")
+  /// For ROLLBACK: the version whose value comes back.
+  targetVersionId  String?               @map("target_version_id") @db.Uuid
+  /// Metadata the item sets (category, tags, a new name and so on). Never values.
+  metadata         Json?                 @db.JsonB
+  changeReason     String?               @map("change_reason") @db.VarChar(500)
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
 
   changeRequest ChangeRequest  @relation(fields: [workspaceId, changeRequestId], references: [workspaceId, id], onDelete: Cascade, map: "change_request_items_change_request_fkey")
@@ -60,7 +94,9 @@ model ChangeRequestItem {
   @@map("change_request_items")
 }
 
-/// A reviewer's decision on a change request. Self-approval is rejected by a trigger.
+/// A reviewer's decision on one revision of a change request. Rows are never
+/// updated, and triggers reject the requester and any revision or digest that
+/// is not the request's current one.
 model ChangeApproval {
   id              String           @id @default(uuid(7)) @db.Uuid
   workspaceId     String           @map("workspace_id") @db.Uuid
@@ -68,14 +104,186 @@ model ChangeApproval {
   reviewerId      String           @map("reviewer_id") @db.Uuid
   decision        ApprovalDecision
   comment         String?          @db.VarChar(2000)
+  /// The proposal revision and digest the reviewer decided on.
+  revision        Int              @default(1)
+  proposalDigest  String?          @map("proposal_digest") @db.VarChar(64)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   changeRequest ChangeRequest @relation(fields: [workspaceId, changeRequestId], references: [workspaceId, id], onDelete: Cascade, map: "change_approvals_change_request_fkey")
   reviewer      User          @relation(fields: [reviewerId], references: [id], onDelete: NoAction)
 
-  @@unique([changeRequestId, reviewerId])
+  @@unique([changeRequestId, reviewerId, revision])
   @@index([reviewerId])
   @@map("change_approvals")
+}
+
+/// Someone asked to review a change request. Being asked is not a right to
+/// decide: eligibility is checked from permissions when the decision is made.
+model ChangeRequestReviewer {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  changeRequestId String   @map("change_request_id") @db.Uuid
+  reviewerId      String   @map("reviewer_id") @db.Uuid
+  assignedById    String?  @map("assigned_by_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  changeRequest ChangeRequest @relation(fields: [workspaceId, changeRequestId], references: [workspaceId, id], onDelete: Cascade, map: "change_request_reviewers_change_request_fkey")
+  reviewer      User          @relation("ChangeRequestReviewerUser", fields: [reviewerId], references: [id], onDelete: NoAction)
+  assignedBy    User?         @relation("ChangeRequestReviewerAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([changeRequestId, reviewerId])
+  @@index([reviewerId])
+  @@index([assignedById])
+  @@map("change_request_reviewers")
+}
+
+/// One message in a change request's discussion. Plain text only. A reply
+/// points at a top level comment of the same request (composite FK).
+model ChangeRequestComment {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  changeRequestId String    @map("change_request_id") @db.Uuid
+  parentId        String?   @map("parent_id") @db.Uuid
+  authorId        String?   @map("author_id") @db.Uuid
+  /// Null once deleted; the row stays so replies keep their place.
+  body            String?   @db.VarChar(4000)
+  /// User ids mentioned, each checked for access to the request when written.
+  mentions        String[]  @default([]) @db.Uuid
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedById    String?   @map("resolved_by_id") @db.Uuid
+  editedAt        DateTime? @map("edited_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  deletedById     String?   @map("deleted_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  changeRequest ChangeRequest          @relation(fields: [workspaceId, changeRequestId], references: [workspaceId, id], onDelete: Cascade, map: "change_request_comments_change_request_fkey")
+  parent        ChangeRequestComment?  @relation("ChangeRequestCommentReplies", fields: [changeRequestId, parentId], references: [changeRequestId, id], onDelete: Cascade, onUpdate: NoAction, map: "change_request_comments_parent_fkey")
+  replies       ChangeRequestComment[] @relation("ChangeRequestCommentReplies")
+  author        User?                  @relation("ChangeRequestCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  resolvedBy    User?                  @relation("ChangeRequestCommentResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  deletedBy     User?                  @relation("ChangeRequestCommentDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@unique([changeRequestId, id])
+  @@index([changeRequestId, createdAt])
+  @@index([authorId])
+  @@index([resolvedById])
+  @@index([deletedById])
+  @@map("change_request_comments")
+}
+
+/// History of one time limited grant. The access itself is the linked
+/// `AccessPolicy` row with its own `expires_at`; this row outlives it so the
+/// grant, its reason and its end stay on record. The role is stored by name
+/// and permission list because the policy and even the role can go away.
+model TemporaryAccessGrant {
+  id                    String                @id @default(uuid(7)) @db.Uuid
+  workspaceId           String                @map("workspace_id") @db.Uuid
+  projectId             String                @map("project_id") @db.Uuid
+  environmentId         String                @map("environment_id") @db.Uuid
+  userId                String                @map("user_id") @db.Uuid
+  workspaceMembershipId String                @map("workspace_membership_id") @db.Uuid
+  roleKey               String                @map("role_key") @db.VarChar(64)
+  roleName              String                @map("role_name") @db.VarChar(100)
+  permissions           String[]              @db.VarChar(100)
+  reason                String                @db.VarChar(1000)
+  status                TemporaryAccessStatus @default(ACTIVE)
+  /// The live grant; null once it was revoked or swept after expiry.
+  accessPolicyId        String?               @unique @map("access_policy_id") @db.Uuid
+  changeRequestId       String?               @map("change_request_id") @db.Uuid
+  grantedById           String?               @map("granted_by_id") @db.Uuid
+  expiresAt             DateTime              @map("expires_at") @db.Timestamptz(3)
+  revokedAt             DateTime?             @map("revoked_at") @db.Timestamptz(3)
+  revokedById           String?               @map("revoked_by_id") @db.Uuid
+  /// Set when the "about to expire" notification went out, so it goes out once.
+  expiringNotifiedAt    DateTime?             @map("expiring_notified_at") @db.Timestamptz(3)
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  environment   Environment    @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "temporary_access_grants_environment_fkey")
+  user          User           @relation("TemporaryAccessGrantUser", fields: [userId], references: [id], onDelete: NoAction)
+  accessPolicy  AccessPolicy?  @relation(fields: [accessPolicyId], references: [id], onDelete: SetNull)
+  changeRequest ChangeRequest? @relation(fields: [changeRequestId], references: [id], onDelete: SetNull)
+  grantedBy     User?          @relation("TemporaryAccessGrantGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  revokedBy     User?          @relation("TemporaryAccessGrantRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, expiresAt])
+  @@index([environmentId, status])
+  @@index([status, expiresAt])
+  @@index([userId])
+  @@index([changeRequestId])
+  @@index([grantedById])
+  @@index([revokedById])
+  @@map("temporary_access_grants")
+}
+
+/// An expiring share of one immutable secret version. Nothing decrypted is
+/// stored: retrieval resolves and decrypts the referenced version. A LINK
+/// share keeps only the SHA-256 of its bearer token.
+model SecretShare {
+  id                    String          @id @default(uuid(7)) @db.Uuid
+  workspaceId           String          @map("workspace_id") @db.Uuid
+  projectId             String          @map("project_id") @db.Uuid
+  environmentId         String          @map("environment_id") @db.Uuid
+  secretId              String          @map("secret_id") @db.Uuid
+  secretVersionId       String          @map("secret_version_id") @db.Uuid
+  mode                  SecretShareMode @default(RECIPIENT)
+  /// SHA-256 of the link token. The token is shown once and never stored.
+  tokenDigest           Bytes?          @unique @map("token_digest")
+  recipientUserId       String?         @map("recipient_user_id") @db.Uuid
+  requireAuthentication Boolean         @default(true) @map("require_authentication")
+  maxRetrievals         Int             @default(1) @map("max_retrievals")
+  /// Incremented by a single conditional UPDATE, so the limit holds under concurrency.
+  retrievalCount        Int             @default(0) @map("retrieval_count")
+  note                  String?         @db.VarChar(500)
+  createdById           String?         @map("created_by_id") @db.Uuid
+  expiresAt             DateTime        @map("expires_at") @db.Timestamptz(3)
+  revokedAt             DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  revokedById           String?         @map("revoked_by_id") @db.Uuid
+  lastRetrievedAt       DateTime?       @map("last_retrieved_at") @db.Timestamptz(3)
+  expiredNotifiedAt     DateTime?       @map("expired_notified_at") @db.Timestamptz(3)
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  environment Environment         @relation(fields: [workspaceId, projectId, environmentId], references: [workspaceId, projectId, id], onDelete: Cascade, map: "secret_shares_environment_fkey")
+  secret      Secret              @relation(fields: [environmentId, secretId], references: [environmentId, id], onDelete: Cascade, onUpdate: NoAction, map: "secret_shares_secret_fkey")
+  version     SecretVersion       @relation(fields: [secretId, secretVersionId], references: [secretId, id], onDelete: Cascade, onUpdate: NoAction, map: "secret_shares_version_fkey")
+  recipient   User?               @relation("SecretShareRecipient", fields: [recipientUserId], references: [id], onDelete: NoAction)
+  createdBy   User?               @relation("SecretShareCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  revokedBy   User?               @relation("SecretShareRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+  accesses    SecretShareAccess[]
+
+  @@unique([workspaceId, id])
+  @@index([environmentId, createdAt(sort: Desc)])
+  @@index([secretId])
+  @@index([secretVersionId])
+  @@index([recipientUserId, expiresAt])
+  @@index([expiresAt])
+  @@index([createdById])
+  @@index([revokedById])
+  @@map("secret_shares")
+}
+
+/// One retrieval or refused attempt on a share that exists. Append only, and
+/// never holds the value. Attempts with an unknown token are not recorded.
+model SecretShareAccess {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  shareId     String   @map("share_id") @db.Uuid
+  /// RETRIEVED or REFUSED.
+  outcome     String   @db.VarChar(16)
+  /// Why it was refused, e.g. EXPIRED.
+  reason      String?  @db.VarChar(32)
+  userId      String?  @map("user_id") @db.Uuid
+  ipAddress   String?  @map("ip_address") @db.Inet
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  share SecretShare @relation(fields: [workspaceId, shareId], references: [workspaceId, id], onDelete: Cascade, map: "secret_share_accesses_share_fkey")
+  user  User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([shareId, createdAt(sort: Desc)])
+  @@index([userId])
+  @@map("secret_share_accesses")
 }
 
 /// Append-only security audit trail (UPDATE/DELETE are rejected by a trigger).

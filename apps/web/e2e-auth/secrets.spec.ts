@@ -70,6 +70,20 @@ test('variables: add, mask, reveal, edit, revoke, delete and restore', async ({ 
     .click();
   await expect(ownerPage.getByText(FIRST)).toHaveCount(0);
 
+  // Copy puts the value on the clipboard without showing it, and the header stays in view.
+  await ownerPage.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await row(ownerPage)
+    .getByRole('button', { name: `Copy ${KEY}` })
+    .click();
+  await expect(ownerPage.getByText(`${KEY} copied`)).toBeVisible();
+  expect(await ownerPage.evaluate(() => navigator.clipboard.readText())).toBe(FIRST);
+  await expect(ownerPage.getByText(FIRST)).toHaveCount(0);
+  await ownerPage.evaluate(() => navigator.clipboard.writeText(''));
+  await expect(row(ownerPage).getByTestId('secret-type')).toHaveText('Secret');
+  await expect(
+    ownerPage.getByRole('table', { name: 'Environment variables' }).locator('thead'),
+  ).toHaveCSS('position', 'sticky');
+
   // Edit the value: a new version.
   await row(ownerPage)
     .getByRole('button', { name: `Actions for ${KEY}` })

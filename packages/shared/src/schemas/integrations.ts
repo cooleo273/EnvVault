@@ -1,9 +1,14 @@
 import { z } from 'zod';
+import {
+  integrationHealthStatusSchema,
+  syncJobStatusSchema,
+  syncTriggerSchema,
+} from './integration-automation.js';
 
 /**
  * Deployment integrations (Phase 5B): a project's connection to a provider
- * (Vercel), where each EnvVault environment is copied there, and manual,
- * previewed synchronisation. See docs/integrations/vercel.md.
+ * (Vercel), where each EnvVault environment is copied there, and previewed
+ * synchronisation. See docs/integrations/vercel.md.
  */
 
 export const INTEGRATION_LIMITS = {
@@ -81,6 +86,8 @@ export const integrationConnectionSchema = z.object({
   linkedProject: z.object({ id: z.string(), name: z.string() }).nullable(),
   /** A credential is stored (never returned). */
   hasCredential: z.boolean(),
+  /** From the last provider check; UNKNOWN until one has run. */
+  health: integrationHealthStatusSchema,
   lastCheckedAt: z.iso.datetime().nullable(),
   lastErrorCode: z.string().nullable(),
   lastSyncedAt: z.iso.datetime().nullable(),
@@ -205,16 +212,36 @@ export type SyncInput = z.input<typeof syncInputSchema>;
 export const syncItemResultSchema = z.object({
   key: z.string(),
   action: syncActionSchema,
-  outcome: z.enum(['written', 'removed', 'unchanged', 'skipped', 'failed', 'not_attempted']),
+  outcome: z.enum([
+    'written',
+    'removed',
+    'unchanged',
+    'skipped',
+    'failed',
+    'not_attempted',
+    /** The worker stopped during this write; a preview shows what the provider holds. */
+    'uncertain',
+  ]),
   errorCode: z.string().nullable(),
 });
 
 export const syncJobSchema = z.object({
   id: z.uuid(),
+  integrationId: z.uuid(),
   mappingId: z.uuid().nullable(),
   environmentId: z.uuid(),
-  status: z.enum(['QUEUED', 'RUNNING', 'SUCCEEDED', 'PARTIAL', 'FAILED', 'CANCELLED']),
-  trigger: z.enum(['MANUAL', 'SCHEDULED', 'SECRET_CHANGED']),
+  status: syncJobStatusSchema,
+  trigger: syncTriggerSchema,
+  reason: z.string().nullable(),
+  /** The automation rule that started this run, if one did. */
+  rule: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  retryOfJobId: z.uuid().nullable(),
+  attempt: z.number().int(),
+  maxAttempts: z.number().int(),
+  /** When a job waiting to retry or run becomes eligible. */
+  scheduledAt: z.iso.datetime(),
+  cancelRequested: z.boolean(),
+  createdAt: z.iso.datetime(),
   startedAt: z.iso.datetime().nullable(),
   finishedAt: z.iso.datetime().nullable(),
   errorCode: z.string().nullable(),

@@ -1,7 +1,11 @@
 import { AUTH_ERROR_CODES } from './auth.js';
 import { CLI_ERROR_CODES } from './cli.js';
+import { COLLABORATION_ERROR_CODES } from './collaboration.js';
+import { ENCRYPTION_ERROR_CODES } from './encryption.js';
+import { LIFECYCLE_ERROR_CODES } from './lifecycle.js';
 import { INTELLIGENCE_ERROR_CODES } from './environment-intelligence.js';
 import { GENERAL_ERROR_CODES } from './error.js';
+import { AUTOMATION_ERROR_CODES } from './integration-automation.js';
 import { MACHINE_ERROR_CODES } from './machine.js';
 import { INTEGRATION_ERROR_CODES } from './integrations.js';
 import { OIDC_ERROR_CODES } from './oidc.js';
@@ -25,6 +29,10 @@ export const API_ERROR_CATALOG = {
   machine: MACHINE_ERROR_CODES,
   oidc: OIDC_ERROR_CODES,
   integrations: INTEGRATION_ERROR_CODES,
+  automation: AUTOMATION_ERROR_CODES,
+  collaboration: COLLABORATION_ERROR_CODES,
+  lifecycle: LIFECYCLE_ERROR_CODES,
+  encryption: ENCRYPTION_ERROR_CODES,
 } as const;
 
 export const API_ERROR_CODES: readonly string[] = [

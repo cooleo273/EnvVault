@@ -65,7 +65,14 @@ export interface AuthorizedEnvironment {
   scope: EnvironmentScope;
   permissions: ReadonlySet<string>;
   isProtected: boolean;
+  /** Reviewers the environment asks for before a change is applied. */
+  requiredApprovals: number;
   archived: boolean;
+  /**
+   * Set only by the change request executor, on the context it builds for an
+   * approved request: the write is that request being applied, not a direct one.
+   */
+  changeRequestId?: string;
 }
 
 export type AuthenticatedRequest = Request & {

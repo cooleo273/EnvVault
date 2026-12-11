@@ -63,11 +63,7 @@ export class HealthService {
     }
     const checks: Record<string, DependencyCheck> = { database };
     if (this.keys.isConfigured) {
-      checks.encryption = await this.keys
-        .provider()
-        .getActiveKeyVersion()
-        .then((): DependencyCheck => ({ status: 'up' }))
-        .catch((): DependencyCheck => ({ status: 'down' }));
+      checks.encryption = { status: (await this.keys.rootKeyUsable()) ? 'up' : 'down' };
     }
     if (this.redis) {
       const started = Date.now();
@@ -76,7 +72,12 @@ export class HealthService {
         .then((): DependencyCheck => ({ status: 'up', latencyMs: Date.now() - started }))
         .catch((): DependencyCheck => ({ status: 'down' }));
     }
-    const ready = database.status === 'up' && checks.encryption?.status !== 'down';
+    // A key provider outside this process can be down or sealed while sign in,
+    // metadata and audit keep working, so it does not take the instance out of
+    // rotation; its state is still reported. A broken local keyring does.
+    const encryptionBlocks =
+      checks.encryption?.status === 'down' && !this.keys.usesExternalProvider;
+    const ready = database.status === 'up' && !encryptionBlocks;
     return {
       status: ready ? 'ok' : 'error',
       checks,

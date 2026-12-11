@@ -31,7 +31,6 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: S
       <PageHeader
         title="Workspaces"
         description="Each workspace is an isolated tenant with its own projects, members, roles and encryption keys."
-        status="live"
         breadcrumbs={[{ label: 'Overview', href: '/dashboard' }, { label: 'Workspaces' }]}
         actions={
           <Button asChild>
@@ -72,7 +71,7 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: S
             <h2 id="archived-heading" className="text-sm font-semibold">
               Archived
             </h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Read-only until an owner restores them. Not shown in the workspace switcher.
             </p>
           </div>

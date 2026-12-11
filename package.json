@@ -28,6 +28,7 @@
     "infra:logs": "docker compose -f infrastructure/docker/docker-compose.yml --env-file .env logs -f",
     "infra:ps": "docker compose -f infrastructure/docker/docker-compose.yml --env-file .env ps",
     "db:migrate:dev": "pnpm --filter @envvault/database db:migrate:dev",
+    "db:migrate": "pnpm --filter @envvault/database db:migrate",
     "db:migrate:deploy": "pnpm --filter @envvault/database db:migrate:deploy",
     "db:migrate:status": "pnpm --filter @envvault/database db:migrate:status",
     "db:check-drift": "pnpm --filter @envvault/database db:check-drift",
@@ -39,6 +40,7 @@
     "crypto:status:dev": "turbo run build --filter=@envvault/crypto --output-logs=errors-only && node packages/crypto/dist/cli/dev-keys.js status",
     "ops": "turbo run build --filter=@envvault/api --output-logs=errors-only && node apps/api/dist/ops/main.js",
     "scan:secrets": "node scripts/scan-secrets.mjs",
+    "openbao:fetch": "node scripts/fetch-openbao.mjs",
     "audit:deps": "pnpm audit --audit-level high --prod"
   },
   "devDependencies": {

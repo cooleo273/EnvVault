@@ -6,10 +6,10 @@ import { EmptyState } from '@/components/feedback/states';
 import { StatusBadge, type StatusBadgeProps } from '@/components/feedback/status-badge';
 
 const CHANGE: Record<DiffRow['change'], { tone: StatusBadgeProps['tone']; label: string }> = {
-  added: { tone: 'success', label: 'Added since' },
-  removed: { tone: 'danger', label: 'Removed since' },
-  modified: { tone: 'warning', label: 'Changed' },
-  unchanged: { tone: 'neutral', label: 'Unchanged' },
+  added: { tone: 'drift-added', label: 'Added since' },
+  removed: { tone: 'drift-removed', label: 'Removed since' },
+  modified: { tone: 'drift-modified', label: 'Changed' },
+  unchanged: { tone: 'drift-unchanged', label: 'Unchanged' },
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -124,7 +124,7 @@ export function DriftReport({
                         dot={false}
                       />
                     </td>
-                    <td className="px-3 py-2 text-xs">
+                    <td className="px-3 py-2 text-sm">
                       {row.fields.length > 0 ? (
                         <span>
                           Changed: {row.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}

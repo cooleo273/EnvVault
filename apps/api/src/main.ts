@@ -29,6 +29,11 @@ async function bootstrap(): Promise<void> {
   await app.listen(env.API_PORT, env.API_HOST);
   const logger = app.get(Logger);
   logger.log(`EnvVault API listening on http://${env.API_HOST}:${env.API_PORT}`);
+  if (encryption.status === 'ready' && encryption.workspaceKeys?.startupProblem) {
+    logger.warn(
+      `The key provider did not pass its check at start (${encryption.workspaceKeys.startupProblem}); values stay unreadable until it does`,
+    );
+  }
   if (env.NODE_ENV === 'production') {
     if (env.RATE_LIMIT_STORE === 'memory') {
       logger.warn(

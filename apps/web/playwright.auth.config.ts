@@ -53,6 +53,8 @@ export default defineConfig({
   timeout: 60_000,
   // next dev compiles each route on first visit; allow for it in assertions.
   expect: { timeout: 15_000 },
+  // One folder, one file per page and theme: the names say what changed in a review.
+  snapshotPathTemplate: '{testDir}/__screenshots__/{arg}{ext}',
   use: {
     baseURL: webOrigin,
     trace: 'retain-on-failure',
@@ -63,11 +65,35 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/, dependencies: ['warmup'] },
     {
       name: 'auth-flows',
-      dependencies: ['warmup'],
+      // These specs sign up their own users; they need the setup project only for the
+      // routes it compiles, which a run of a single spec would otherwise skip.
+      dependencies: ['setup'],
       testMatch:
-        /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel)\.spec\.ts/,
+        /(auth-flows|collaboration|secrets|secret-transfers|environment-intelligence|machines|developers|github-actions|vercel|approvals|lifecycle|navigation|every-page)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
+    // Compared with baselines made on the CI runner, so only where asked for (see screenshots.visual.ts).
+    ...(process.env.SCREENSHOTS === '1'
+      ? [
+          {
+            name: 'screenshots',
+            dependencies: ['setup'],
+            testMatch: /screenshots\.visual\.ts/,
+            use: { ...devices['Desktop Chrome'] },
+          },
+        ]
+      : []),
+    // Screenshots for a design review, only when asked for (see ui-audit.capture.ts).
+    ...(process.env.UI_AUDIT === '1'
+      ? [
+          {
+            name: 'ui-audit',
+            dependencies: ['setup'],
+            testMatch: /ui-audit\.capture\.ts/,
+            use: { ...devices['Desktop Chrome'] },
+          },
+        ]
+      : []),
     {
       name: 'authenticated',
       testMatch: /(app-shell|workspaces|projects)\.spec\.ts/,
@@ -106,9 +132,13 @@ export default defineConfig({
         NEON_AUTH_BASE_URL: authBaseUrl,
         AUTH_TRUSTED_ORIGIN: webOrigin,
         RATE_LIMIT_MAX: '10000',
+        // The page sweeps open dozens of pages a minute as one person, far past what anyone does by hand.
+        RATE_LIMIT_USER_MAX: '10000',
         ENCRYPTION_PROVIDER: 'local',
         ENCRYPTION_LOCAL_KEYRING: e2eKeyring,
         VERCEL_API_URL: `http://localhost:${String(VERCEL_STANDIN_PORT)}`,
+        // Rotations are picked up by a polling worker; the default wait is too long for a spec.
+        LIFECYCLE_WORKER_POLL_SECONDS: '1',
       },
       reuseExistingServer: false,
       timeout: 60_000,

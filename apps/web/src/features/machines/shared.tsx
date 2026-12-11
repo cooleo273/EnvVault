@@ -80,7 +80,9 @@ export function effectiveAccess(grants: MachineGrant[]) {
  * Runs an action that may need a fresh password confirmation: on
  * STEP_UP_REQUIRED it asks for the password, then runs the action again.
  */
-export function useStepUp() {
+export function useStepUp(
+  description = 'Confirm your password to change what a machine identity can access.',
+) {
   const [open, setOpen] = useState(false);
   const retry = useRef<(() => void) | null>(null);
 
@@ -121,7 +123,7 @@ export function useStepUp() {
         retry.current = null;
         next?.();
       }}
-      description="Confirm your password to change what a machine identity can access."
+      description={description}
     />
   );
   return { run, dialog };
@@ -168,7 +170,7 @@ export function CredentialReveal({
           </>
         ) : null}
       </dl>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         In CI, expose it as <code className="font-mono">ENVVAULT_SERVICE_CREDENTIAL</code> and run{' '}
         <code className="font-mono">envvault run --env &lt;name&gt; -- &lt;command&gt;</code>.
       </p>

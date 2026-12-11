@@ -75,9 +75,9 @@ export function ComparisonSummary({ comparison }: { comparison: Comparison }) {
 }
 
 function Side({ meta }: { meta: ComparisonRow['source'] }) {
-  if (!meta) return <span className="text-xs text-muted-foreground italic">Missing</span>;
+  if (!meta) return <span className="text-sm text-muted-foreground italic">Missing</span>;
   return (
-    <span className="flex flex-wrap items-center gap-1 text-xs">
+    <span className="flex flex-wrap items-center gap-1 text-sm">
       <StatusBadge tone="neutral" label={SECRET_TYPE_LABELS[meta.type]} dot={false} />
       {meta.isRequired ? <span>Required</span> : null}
       {meta.category ? <span className="text-muted-foreground">{meta.category}</span> : null}
@@ -139,7 +139,7 @@ export function DifferenceTable({ comparison }: { comparison: Comparison }) {
                 <Side meta={row.target} />
               </td>
               <td className="px-3 py-2">
-                <span className="flex flex-wrap items-center gap-1 text-xs">
+                <span className="flex flex-wrap items-center gap-1 text-sm">
                   {row.status === 'only_source' ? (
                     <StatusBadge
                       tone="warning"
@@ -332,7 +332,7 @@ export function EnvironmentComparison({
           </Button>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         By default only names and metadata are compared. Compare values checks on the server whether
         values match, without showing them; it needs value access to both environments and is
         recorded.
@@ -362,7 +362,12 @@ export function EnvironmentComparison({
               }}
               className="sm:max-w-xs"
             />
-            <div className="flex rounded-md border" role="group" aria-label="Show">
+            <div
+              // Five filters with two environment names do not fit a phone: the group scrolls, the page does not.
+              className="flex max-w-full overflow-x-auto rounded-md border"
+              role="group"
+              aria-label="Show"
+            >
               {(
                 [
                   ['all', 'All'],

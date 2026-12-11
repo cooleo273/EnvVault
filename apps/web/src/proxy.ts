@@ -27,16 +27,16 @@ export default async function proxy(request: NextRequest) {
 
 export const config = {
   // Authenticated application routes. Public: '/', the auth pages
-  // (/login, /signup, ...), '/invite' (prompts to sign in) and '/api/auth/*'.
+  // (/login, /signup, ...), '/invite' (prompts to sign in), '/share' (a link
+  // someone was sent, which must open signed out) and '/api/auth/*'.
   matcher: [
     '/dashboard/:path*',
     '/onboarding/:path*',
     '/workspaces/:path*',
     '/projects/:path*',
     '/members/:path*',
-    '/audit-logs/:path*',
-    '/integrations/:path*',
     '/notifications/:path*',
+    '/shares/:path*',
     '/settings/:path*',
     '/design-system/:path*',
     '/cli/:path*',

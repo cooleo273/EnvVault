@@ -49,7 +49,6 @@ export default async function TeamMembersPage() {
           </>
         }
         breadcrumbs={[{ label: 'Overview', href: '/dashboard' }, { label: 'Team Members' }]}
-        status="live"
         actions={
           can('member:invite') && !workspace.archivedAt ? (
             <Button asChild>

@@ -70,7 +70,7 @@ test.describe('projects and environments', () => {
     await expect(page.getByText('qa', { exact: true }).first()).toBeVisible();
 
     // Switch environments with the selector.
-    await page.getByRole('button', { name: /Switch environment/ }).click();
+    await page.getByRole('button', { name: /switch environment$/ }).click();
     await page.getByRole('menuitem', { name: /Production/ }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Production' })).toBeVisible();
     await expect(page.getByText('Protected', { exact: true }).first()).toBeVisible();
@@ -81,11 +81,11 @@ test.describe('projects and environments', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByText('This environment is archived and read-only.')).toBeVisible();
     await page.goto(`${base}/environments`);
-    await expect(page.getByRole('list', { name: 'Environments' })).not.toContainText(
+    await expect(page.getByRole('list', { name: 'Environments', exact: true })).not.toContainText(
       'Quality Assurance',
     );
     await page.getByRole('combobox', { name: 'Status' }).selectOption('archived');
-    await expect(page.getByRole('list', { name: 'Environments' })).toContainText(
+    await expect(page.getByRole('list', { name: 'Environments', exact: true })).toContainText(
       'Quality Assurance',
     );
     await page.goto(`${qaUrl}/settings`);
@@ -95,7 +95,7 @@ test.describe('projects and environments', () => {
 
     // Reorder by keyboard-accessible buttons.
     await page.goto(`${base}/environments`);
-    const list = page.getByRole('list', { name: 'Environments' });
+    const list = page.getByRole('list', { name: 'Environments', exact: true });
     await page.getByRole('button', { name: 'Move Quality Assurance up' }).click();
     await expect(list.getByRole('listitem').nth(2)).toContainText('Quality Assurance');
 
@@ -112,16 +112,18 @@ test.describe('projects and environments', () => {
     const { workspaceId } = shared();
     const unique = `Findme ${randomUUID().slice(0, 6)}`;
     await createProject(page, unique);
-    await page.getByRole('button', { name: `Add ${unique} to favorites` }).click();
-    await expect(
-      page.getByRole('button', { name: `Remove ${unique} from favorites` }),
-    ).toBeVisible();
+    const favorite = page.getByRole('button', { name: `Favorite ${unique}` });
+    await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await favorite.click();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
 
     await page.goto(`/workspaces/${workspaceId}/projects`);
     await expect(page.getByRole('region', { name: 'Recently opened' })).toContainText(unique);
     await page.getByRole('searchbox', { name: 'Search projects' }).fill(unique.split(' ')[1] ?? '');
     await expect(page).toHaveURL(/\?q=/);
-    await expect(page.getByRole('list', { name: 'Projects' }).getByRole('listitem')).toHaveCount(1);
+    await expect(
+      page.getByRole('list', { name: 'Projects', exact: true }).getByRole('listitem'),
+    ).toHaveCount(1);
     await page.getByRole('button', { name: 'List view' }).click();
     await expect(page.getByRole('table', { name: 'Projects' })).toContainText(unique);
     await page.getByRole('searchbox', { name: 'Search projects' }).fill('');

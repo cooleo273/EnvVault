@@ -1,11 +1,8 @@
 'use client';
 
-import { Bell, LogOut, Mail, SearchIcon, Settings, ShieldCheck } from 'lucide-react';
+import { Bell, LogOut, Mail, Settings, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { SearchInput } from '@/components/data/search-input';
-import { ResponsiveModal } from '@/components/feedback/responsive-modal';
-import { EmptyState } from '@/components/feedback/states';
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -15,61 +12,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Kbd } from '@/components/ui/primitives';
-
-/** Global search entry point. Opens with Ctrl/⌘ + K. Not connected yet. */
-export function GlobalSearch() {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setOpen((value) => !value);
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, []);
-
-  return (
-    <ResponsiveModal
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery('');
-      }}
-      title="Search"
-      description="Find workspaces, projects, environments and secrets by name."
-      trigger={
-        <Button
-          variant="outline"
-          size="sm"
-          aria-keyshortcuts="Control+K Meta+K"
-          className="w-9 justify-start px-0 text-muted-foreground sm:w-64 sm:px-2.5"
-        >
-          <SearchIcon aria-hidden="true" className="mx-auto sm:mx-0" />
-          <span className="hidden sm:inline">Search…</span>
-          <span className="sr-only sm:hidden">Search</span>
-          <Kbd className="ml-auto hidden sm:inline-flex">Ctrl K</Kbd>
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-2">
-        <SearchInput label="Search EnvVault" value={query} onValueChange={setQuery} autoFocus />
-        <EmptyState
-          variant="placeholder"
-          title="Search is not connected yet"
-          description="Results will appear here once workspaces and projects exist."
-          className="py-8"
-        />
-      </div>
-    </ResponsiveModal>
-  );
-}
 
 export function NotificationsMenu({
   pendingInvitationCount = 0,
@@ -105,8 +47,8 @@ export function NotificationsMenu({
             </Link>
           </DropdownMenuItem>
         ) : (
-          <p className="px-2 pb-2 text-xs text-muted-foreground">
-            No pending invitations. Approvals and rotation reminders are not connected yet.
+          <p className="px-2 pb-2 text-sm text-muted-foreground">
+            No pending invitations. Integration events are listed under notifications.
           </p>
         )}
         <DropdownMenuSeparator />

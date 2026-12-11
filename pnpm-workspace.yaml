@@ -37,3 +37,12 @@ overrides:
   '@better-auth/passkey@<1.7.7': 1.7.7
   # Express query strings (GHSA-6pq8-jhm2-2vcw, denial of service).
   'qs@>=6.7.0 <6.16.1': 6.16.1
+  # Advisories found on 2026-12-08, each fixed inside the range its dependents accept unless noted.
+  # cross-spawn (ESLint and other tooling; the CLI depends on 7.1.2 directly): command and
+  # argument injection through cmd.exe on Windows (GHSA numbers in docs/security-hardening.md).
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
+  # effect (Prisma's config loader pins 3.20.0 exactly): ReDoS in Schema.TemplateLiteral.
+  'effect@>=3.0.0 <3.22.6': 3.22.6
+  # minimatch (ESLint, typescript-eslint, Nest CLI; lint and build only). No 10.x release is
+  # patched, so this crosses a major. 11 keeps the CommonJS entry and drops only Node 18.
+  'minimatch@>=10.0.0 <11.0.10': 11.0.10

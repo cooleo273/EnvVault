@@ -96,3 +96,6 @@ __pycache__/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+# Screenshots for design reviews (apps/web/e2e-auth/ui-audit.capture.ts)
+ui-audit/

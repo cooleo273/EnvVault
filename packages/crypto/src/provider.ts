@@ -26,7 +26,12 @@ export interface KeyMetadata extends KeyReference {
 }
 
 /** What a data key is for. Bound into the wrapping AAD (domain separation). */
-export type DataKeyPurpose = 'secret-value' | 'integration-credential';
+export type DataKeyPurpose =
+  | 'secret-value'
+  | 'integration-credential'
+  | 'workspace-kek'
+  /** The credential EnvVault holds for a customer's own key provider. */
+  | 'provider-credential';
 
 /**
  * Context a wrapped data key is bound to. Wrapping authenticates these fields,
@@ -71,8 +76,18 @@ export interface KeyManagementProvider {
   /** Verifies that keys are present, well formed and usable (performs a self-test). */
   validateKeyConfiguration(): Promise<KeyConfigurationReport>;
 
-  /** The key version that wraps new data keys. */
-  getActiveKeyVersion(): Promise<KeyReference>;
+  /**
+   * The key version that wraps new data keys. A provider that keeps one key
+   * per workspace needs the context to know which one is meant.
+   */
+  getActiveKeyVersion(context?: DataKeyContext): Promise<KeyReference>;
+
+  /**
+   * Whether this provider can unwrap keys recorded under another provider id.
+   * Absent means it reads only its own. Routing is always by the id stored
+   * with the envelope; no provider ever tries a key that was not named.
+   */
+  reads?(providerId: string): boolean;
 
   /** Non-secret metadata of every key version known to the provider. */
   listKeyMetadata(): Promise<readonly KeyMetadata[]>;

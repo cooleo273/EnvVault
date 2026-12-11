@@ -4,7 +4,10 @@ import { KeyRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { activeNavHref, type NavItem, PRIMARY_NAV, SECONDARY_NAV } from '@/config/navigation';
+import { ProjectTree } from '@/features/navigation/project-tree';
+import type { LoadNavigation } from '@/features/navigation/types';
 import { cn } from '@/lib/utils';
+import { workspaceIdFromPath } from '@/lib/workspaces/landing';
 
 function NavLink({
   item,
@@ -31,11 +34,6 @@ function NavLink({
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span className="truncate">{item.label}</span>
-      {item.status === 'preview' ? (
-        <span className="ml-auto text-2xs text-muted-foreground" title="Not connected yet">
-          Preview
-        </span>
-      ) : null}
     </Link>
   );
 }
@@ -43,12 +41,29 @@ function NavLink({
 export interface AppSidebarProps {
   /** Called after navigating (closes the mobile drawer). */
   onNavigate?: () => void;
+  workspaces?: readonly { id: string; name: string }[] | undefined;
+  /** The remembered workspace; the one in the address wins. */
+  activeWorkspaceId?: string | undefined;
+  /** Server action that reads the projects and environments to list. */
+  loadNavigation?: LoadNavigation | undefined;
   className?: string;
 }
 
-/** Primary navigation. Rendered fixed on large screens and inside the mobile drawer. */
-export function AppSidebar({ onNavigate, className }: AppSidebarProps) {
+/**
+ * Primary navigation. Rendered fixed on large screens and inside the mobile
+ * drawer. Below "Projects" it shows where the reader is: the workspace's
+ * projects and the environments of the project they are in.
+ */
+export function AppSidebar({
+  onNavigate,
+  workspaces,
+  activeWorkspaceId,
+  loadNavigation,
+  className,
+}: AppSidebarProps) {
   const pathname = usePathname();
+  const workspaceId = workspaceIdFromPath(pathname) ?? activeWorkspaceId;
+  const workspace = workspaces?.find((w) => w.id === workspaceId);
   return (
     <div className={cn('flex h-full flex-col bg-surface-muted', className)}>
       <div className="flex h-header shrink-0 items-center border-b px-4">
@@ -68,6 +83,14 @@ export function AppSidebar({ onNavigate, className }: AppSidebarProps) {
           {PRIMARY_NAV.map((item) => (
             <li key={item.href}>
               <NavLink item={item} pathname={pathname} {...(onNavigate ? { onNavigate } : {})} />
+              {item.href === '/projects' && workspace && loadNavigation ? (
+                <ProjectTree
+                  workspace={workspace}
+                  pathname={pathname}
+                  load={loadNavigation}
+                  onNavigate={onNavigate}
+                />
+              ) : null}
             </li>
           ))}
         </ul>

@@ -1,8 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type * as React from 'react';
-import { StatusBadge } from '@/components/feedback/status-badge';
-import type { FeatureStatus } from '@/config/navigation';
 import { cn } from '@/lib/utils';
 
 export interface BreadcrumbItem {
@@ -13,9 +11,12 @@ export interface BreadcrumbItem {
 
 export function Breadcrumbs({
   items,
+  trailing,
   className,
 }: {
   items: readonly BreadcrumbItem[];
+  /** A last crumb that is a control, such as the environment switcher. */
+  trailing?: React.ReactNode;
   className?: string;
 }) {
   if (items.length === 0) return null;
@@ -23,7 +24,7 @@ export function Breadcrumbs({
     <nav aria-label="Breadcrumb" className={className}>
       <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         {items.map((item, index) => {
-          const isLast = index === items.length - 1;
+          const isLast = !trailing && index === items.length - 1;
           return (
             <li key={`${item.label}-${String(index)}`} className="flex items-center gap-1">
               {item.href && !isLast ? (
@@ -42,6 +43,7 @@ export function Breadcrumbs({
             </li>
           );
         })}
+        {trailing ? <li className="flex items-center">{trailing}</li> : null}
       </ol>
     </nav>
   );
@@ -53,21 +55,15 @@ export interface PageHeaderProps {
   breadcrumbs?: readonly BreadcrumbItem[];
   /** Context-specific primary (and secondary) actions. */
   actions?: React.ReactNode;
-  /** Marks whether the page shows live data or is a preview of a future feature. */
-  status?: FeatureStatus;
 }
 
-export function PageHeader({ title, description, breadcrumbs, actions, status }: PageHeaderProps) {
+export function PageHeader({ title, description, breadcrumbs, actions }: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-3 border-b pb-5">
       {breadcrumbs ? <Breadcrumbs items={breadcrumbs} /> : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-            {status === 'preview' ? <StatusBadge tone="neutral" label="Preview" /> : null}
-            {status === 'live' ? <StatusBadge tone="success" label="Live" /> : null}
-          </div>
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {description ? (
             <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
           ) : null}

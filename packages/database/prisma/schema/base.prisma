@@ -149,19 +149,58 @@ enum CredentialType {
   OIDC_FEDERATION
 }
 
+/// Transitions are listed in packages/shared/src/domain/change-request.ts and
+/// enforced by a trigger.
 enum ChangeRequestStatus {
-  OPEN
+  /// Waiting for reviewers. Named OPEN before Phase 6.
+  PENDING_REVIEW
   APPROVED
   REJECTED
   APPLIED
   CANCELLED
   EXPIRED
+  /// Visible to its author only as editable; nobody reviews it yet.
+  DRAFT
+  /// Applying started and has not finished.
+  EXECUTING
+  FAILED
+  /// A variable changed since the proposal was written.
+  CONFLICTED
+}
+
+enum ChangeRequestKind {
+  SECRET_CHANGE
+  SNAPSHOT_RESTORE
+  ACCESS_GRANT
+  /// Approval for one credential rotation; the rotation worker carries it out.
+  SECRET_ROTATION
+  /// A change of the key that protects a workspace. Has no project and no environment.
+  WORKSPACE_KEY_CHANGE
 }
 
 enum SecretChangeOperation {
   CREATE
   UPDATE
   DELETE
+  /// Bring a deleted variable back.
+  RESTORE
+  /// Write an earlier version's value as a new version.
+  ROLLBACK
+  /// Change metadata only; no value.
+  METADATA
+}
+
+enum TemporaryAccessStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum SecretShareMode {
+  /// A named, signed in person. No token exists.
+  RECIPIENT
+  /// A bearer token, shown once to whoever created it.
+  LINK
 }
 
 enum ApprovalDecision {
@@ -204,6 +243,12 @@ enum SyncJobStatus {
   PARTIAL
   FAILED
   CANCELLED
+  /// Waiting for a reviewer; nothing has been read or written.
+  AWAITING_APPROVAL
+  /// Failed on a transient error; `scheduled_at` is the next attempt.
+  RETRY_SCHEDULED
+  /// Out of attempts; only a person can start it again.
+  DEAD_LETTERED
 }
 
 enum IntegrationTarget {
@@ -217,6 +262,53 @@ enum SyncTrigger {
   MANUAL
   SCHEDULED
   SECRET_CHANGED
+  RECONCILIATION
+}
+
+enum SyncAttemptStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  CANCELLED
+  /// The worker stopped renewing its lease; the outcome of its last write is unknown.
+  LOST
+}
+
+enum IntegrationHealthStatus {
+  ACTIVE
+  DEGRADED
+  AUTH_EXPIRED
+  PERMISSION_DENIED
+  PROVIDER_UNAVAILABLE
+  DISABLED
+  UNKNOWN
+}
+
+enum AutomationTrigger {
+  MANUAL
+  SCHEDULE
+  SECRET_UPDATE
+  RECONCILIATION
+  HEALTH_CHECK
+}
+
+enum AutomationFailurePolicy {
+  PAUSE_RULE
+  KEEP_ENABLED
+}
+
+enum IntegrationApprovalKind {
+  SYNC_RUN
+  AUTOMATION_POLICY
+}
+
+enum IntegrationApprovalStatus {
+  PENDING
+  APPROVED
+  DENIED
+  CANCELLED
+  EXPIRED
 }
 
 enum RotationStrategy {

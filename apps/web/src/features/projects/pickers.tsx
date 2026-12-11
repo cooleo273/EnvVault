@@ -92,7 +92,11 @@ export function ColorPicker({
       onChange={onChange}
       optionClassName={(color) => cn('size-7 rounded-full', COLOR_CLASSES[color].swatch)}
       renderOption={(_color, selected) =>
-        selected ? <Check aria-hidden="true" className="size-3.5 text-white" /> : null
+        selected ? (
+          <span className="grid size-4 place-items-center rounded-full bg-surface text-foreground">
+            <Check aria-hidden="true" className="size-3" />
+          </span>
+        ) : null
       }
     />
   );

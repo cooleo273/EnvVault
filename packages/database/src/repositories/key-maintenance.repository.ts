@@ -72,6 +72,23 @@ export class KeyMaintenanceRepository {
   constructor(private readonly db: DbClient) {}
 
   /** How many secret versions reference each provider key version. */
+  /**
+   * Stored provider tokens wrapped by a key version. They have no rewrap path:
+   * replacing the token re-encrypts it, so a version they use cannot be retired.
+   */
+  async credentialReferences(query: {
+    kmsProvider: string;
+    kmsKeyRef: string;
+    keyVersion: number;
+  }): Promise<number> {
+    return this.db.integrationConnection.count({
+      where: {
+        credentialKmsKeyVersion: query.keyVersion,
+        encryptionKey: { kmsProvider: query.kmsProvider, kmsKeyRef: query.kmsKeyRef },
+      },
+    });
+  }
+
   async referenceCounts(): Promise<KeyReferenceCount[]> {
     const rows = await this.db.$queryRaw<
       {

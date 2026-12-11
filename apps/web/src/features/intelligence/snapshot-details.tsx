@@ -155,7 +155,7 @@ export function SnapshotDetails({
             {showUnchanged ? 'Hide unchanged' : 'Show unchanged'}
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           A new version does not mean a new value. Compare values checks on the server whether the
           referenced versions hold the same value, without showing either.
         </p>

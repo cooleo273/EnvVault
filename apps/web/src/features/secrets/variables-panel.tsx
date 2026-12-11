@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  directWritesRequireChangeRequest,
   type EnvironmentSummary,
   SECRET_TYPE_LABELS,
   SECRET_TYPES,
@@ -9,19 +10,26 @@ import {
   type SecretType,
 } from '@envvault/shared';
 import {
+  Braces,
   Download,
   FileUp,
+  Hash,
   KeyRound,
+  type LucideIcon,
   MoreHorizontal,
   PlusIcon,
   RotateCcw,
   SearchX,
+  ToggleLeft,
+  Type,
+  WrapText,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { type DataTableColumn, DataTable } from '@/components/data/data-table';
 import { FilterDropdown } from '@/components/data/filter-dropdown';
 import { Pagination } from '@/components/data/pagination';
+import { RelativeTime } from '@/components/data/relative-time';
 import { SearchInput } from '@/components/data/search-input';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { EmptyState, ErrorState } from '@/components/feedback/states';
@@ -37,6 +45,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { NativeSelect } from '@/components/ui/textarea';
+import { ProposeChangeDialog } from '@/features/collaboration/propose-change-dialog';
+import {
+  type ChangeProposal,
+  proposalForDelete,
+  proposalForRestore,
+} from '@/features/collaboration/proposal';
+import { ShareDialog } from '@/features/collaboration/share-dialog';
+import { credentialHref } from '@/features/lifecycle/format';
+import type { Tone } from '@/design/tokens';
 import { cn } from '@/lib/utils';
 import { deleteSecretAction, restoreSecretAction, type SecretActionResult } from './actions';
 import { BulkBar, type SelectedSecret } from './bulk-bar';
@@ -48,18 +65,16 @@ import { VariableDialog } from './variable-dialog';
 import { InheritedVariableIndicator } from '@/features/intelligence/inherited-variables';
 
 const NO_CATEGORY = 'none';
+/** Credentials stand apart from plain configuration; the icon tells the shapes apart. */
+const TYPE_BADGES: Record<SecretType, { icon: LucideIcon; tone: Tone }> = {
+  STRING: { icon: Type, tone: 'neutral' },
+  SECRET: { icon: KeyRound, tone: 'protected' },
+  BOOLEAN: { icon: ToggleLeft, tone: 'neutral' },
+  NUMBER: { icon: Hash, tone: 'neutral' },
+  JSON: { icon: Braces, tone: 'neutral' },
+  MULTILINE: { icon: WrapText, tone: 'neutral' },
+};
 const NO_SELECTION: ReadonlyMap<string, SelectedSecret> = new Map();
-const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-
-function ago(iso: string): string {
-  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
-  if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return relative.format(hours, 'hour');
-  return relative.format(Math.round(hours / 24), 'day');
-}
-
 /** ConfirmDialog stays open on a thrown error, so failures are reported and rethrown. */
 async function report(result: Promise<SecretActionResult>): Promise<void> {
   const outcome = await result;
@@ -78,6 +93,8 @@ export interface VariablesPanelProps {
   list: SecretList | null;
   permissions: readonly string[];
   isProtected: boolean;
+  /** Approvals the environment asks for. Above zero on a protected environment, writes go through change requests. */
+  requiredApprovals?: number;
   archived: boolean;
   /** Expected key names from the environment template that have no variable yet. */
   missingKeys: readonly string[];
@@ -102,6 +119,7 @@ export function VariablesPanel({
   list,
   permissions,
   isProtected,
+  requiredApprovals = 0,
   archived,
   missingKeys,
   environmentName,
@@ -123,11 +141,19 @@ export function VariablesPanel({
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [historyOf, setHistoryOf] = useState<SecretSummary | null>(null);
+  const [proposal, setProposal] = useState<ChangeProposal | null>(null);
+  const [sharing, setSharing] = useState<SecretSummary | null>(null);
 
   const can = (permission: string) => permissions.includes(permission);
-  const canWrite = can('secret:write') && !archived;
-  const canDelete = can('secret:delete') && !archived;
+  const requiresChangeRequest = directWritesRequireChangeRequest({
+    isProtected,
+    requiredApprovals,
+  });
+  const canPropose = can('change_request:create');
+  const canWrite = (requiresChangeRequest ? canPropose : can('secret:write')) && !archived;
+  const canDelete = (requiresChangeRequest ? canPropose : can('secret:delete')) && !archived;
   const canReveal = can('secret:read');
+  const canShare = can('secret:share') && canReveal && !archived;
   const canExport = can('secret:export') && can('secret:read');
   const canRollback = can('secret:rollback') && !archived;
   const status = params.get('status') === 'deleted' ? 'deleted' : 'active';
@@ -230,7 +256,7 @@ export function VariablesPanel({
       cell: (s) => (
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="flex items-center gap-1.5">
-            <span className="truncate font-mono text-xs font-medium" data-testid="secret-key">
+            <span className="truncate font-mono text-sm font-medium" data-testid="secret-key">
               {s.key}
             </span>
             {s.isRequired ? <StatusBadge tone="neutral" label="Required" dot={false} /> : null}
@@ -240,12 +266,15 @@ export function VariablesPanel({
             ) : null}
           </span>
           {s.description ? (
-            <span className="truncate text-xs text-muted-foreground" title={s.description}>
+            <span
+              className="truncate text-sm text-muted-foreground in-data-[density=compact]:hidden"
+              title={s.description}
+            >
               {s.description}
             </span>
           ) : null}
           {s.tags.length > 0 ? (
-            <span className="flex flex-wrap gap-1">
+            <span className="flex flex-wrap gap-1 in-data-[density=compact]:hidden">
               {s.tags.map((t) => (
                 <button
                   key={t}
@@ -270,7 +299,7 @@ export function VariablesPanel({
       className: 'min-w-56',
       cell: (s) =>
         status === 'deleted' ? (
-          <span className="text-xs text-muted-foreground italic">Deleted</span>
+          <span className="text-sm text-muted-foreground italic">Deleted</span>
         ) : (
           <SecretValueCell
             workspaceId={workspaceId}
@@ -290,7 +319,12 @@ export function VariablesPanel({
       hideBelow: 'sm',
       cell: (s) => (
         <span className="flex items-center gap-1.5">
-          <StatusBadge tone="neutral" label={SECRET_TYPE_LABELS[s.type]} dot={false} />
+          <StatusBadge
+            tone={TYPE_BADGES[s.type].tone}
+            icon={TYPE_BADGES[s.type].icon}
+            label={SECRET_TYPE_LABELS[s.type]}
+            data-testid="secret-type"
+          />
           {s.currentVersion !== null ? (
             <span
               className="font-mono text-2xs text-muted-foreground"
@@ -309,9 +343,9 @@ export function VariablesPanel({
       hideBelow: 'md',
       cell: (s) =>
         s.category ? (
-          <span className="text-xs">{s.category}</span>
+          <span className="text-sm">{s.category}</span>
         ) : (
-          <span className="text-xs text-muted-foreground">None</span>
+          <span className="text-sm text-muted-foreground">None</span>
         ),
     },
     {
@@ -322,12 +356,11 @@ export function VariablesPanel({
         const when = status === 'deleted' && s.deletedAt ? s.deletedAt : s.updatedAt;
         const who = status === 'deleted' ? s.deletedBy : s.updatedBy;
         return (
-          <span
+          <RelativeTime
+            iso={when}
             className="text-xs whitespace-nowrap text-muted-foreground"
-            title={`${dateTime.format(new Date(when))}${who ? ` by ${who.displayName ?? who.email}` : ''}`}
-          >
-            {ago(when)}
-          </span>
+            {...(who ? { detail: ` by ${who.displayName ?? who.email}` } : {})}
+          />
         );
       },
     },
@@ -371,13 +404,32 @@ export function VariablesPanel({
                 History
               </DropdownMenuItem>
             ) : null}
+            {status === 'active' && s.hasValue && canShare ? (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setSharing(s);
+                }}
+              >
+                Share
+              </DropdownMenuItem>
+            ) : null}
+            {status === 'active' ? (
+              <DropdownMenuItem
+                onSelect={() => {
+                  router.push(credentialHref(workspaceId, projectId, environmentId, s.id));
+                }}
+              >
+                Lifecycle
+              </DropdownMenuItem>
+            ) : null}
             {status === 'active' && canDelete ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="text-danger"
                   onSelect={() => {
-                    setDeleting(s);
+                    if (requiresChangeRequest) setProposal(proposalForDelete(s));
+                    else setDeleting(s);
                   }}
                 >
                   Delete
@@ -387,9 +439,19 @@ export function VariablesPanel({
             {status === 'deleted' && canDelete ? (
               <DropdownMenuItem
                 onSelect={() => {
-                  void report(
-                    restoreSecretAction(workspaceId, projectId, environmentId, s.id),
-                  ).catch(() => undefined);
+                  if (requiresChangeRequest) {
+                    setProposal(proposalForRestore(s));
+                    return;
+                  }
+                  void restoreSecretAction(workspaceId, projectId, environmentId, s.id).then(
+                    (result) => {
+                      if (!result.ok && result.code === 'CHANGE_REQUEST_REQUIRED') {
+                        setProposal(proposalForRestore(s));
+                        return;
+                      }
+                      void report(Promise.resolve(result)).catch(() => undefined);
+                    },
+                  );
                 }}
               >
                 <RotateCcw aria-hidden="true" />
@@ -481,7 +543,14 @@ export function VariablesPanel({
             dot={false}
           />
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
+        {requiresChangeRequest ? (
+          <StatusBadge
+            tone="info"
+            label={`Changes need ${String(requiredApprovals)} ${requiredApprovals === 1 ? 'approval' : 'approvals'}`}
+            dot={false}
+          />
+        ) : null}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
           <div className="flex rounded-md border" role="group" aria-label="Show">
             {(['active', 'deleted'] as const).map((value) => (
               <Button
@@ -501,7 +570,7 @@ export function VariablesPanel({
               </Button>
             ))}
           </div>
-          {canWrite && status === 'active' ? (
+          {canWrite && !requiresChangeRequest && status === 'active' ? (
             <Button
               size="sm"
               variant="outline"
@@ -597,6 +666,7 @@ export function VariablesPanel({
           data={items}
           getRowId={(s) => s.id}
           pageSize={false}
+          stickyHeader
           status={list ? 'ready' : 'error'}
           emptyState={emptyState}
           errorState={
@@ -699,6 +769,32 @@ export function VariablesPanel({
           {...(dialog.mode === 'add' && dialog.key ? { initialKey: dialog.key } : {})}
           knownKeys={knownKeys}
           categories={list?.facets.categories ?? []}
+          requiresChangeRequest={requiresChangeRequest}
+        />
+      ) : null}
+      {proposal ? (
+        <ProposeChangeDialog
+          workspaceId={workspaceId}
+          projectId={projectId}
+          environmentId={environmentId}
+          proposal={proposal}
+          open
+          onOpenChange={(open) => {
+            if (!open) setProposal(null);
+          }}
+        />
+      ) : null}
+      {sharing ? (
+        <ShareDialog
+          key={sharing.id}
+          workspaceId={workspaceId}
+          projectId={projectId}
+          environmentId={environmentId}
+          secret={{ id: sharing.id, key: sharing.key }}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSharing(null);
+          }}
         />
       ) : null}
 
@@ -762,15 +858,20 @@ export function VariablesPanel({
         destructive
         onConfirm={async () => {
           if (!deleting) return;
-          await report(
-            deleteSecretAction(
-              workspaceId,
-              projectId,
-              environmentId,
-              deleting.id,
-              deleting.revision,
-            ),
+          const result = await deleteSecretAction(
+            workspaceId,
+            projectId,
+            environmentId,
+            deleting.id,
+            deleting.revision,
           );
+          // The page can be older than the environment's review setting.
+          if (!result.ok && result.code === 'CHANGE_REQUEST_REQUIRED') {
+            setProposal(proposalForDelete(deleting));
+            setDeleting(null);
+            return;
+          }
+          await report(Promise.resolve(result));
           setDeleting(null);
         }}
       />

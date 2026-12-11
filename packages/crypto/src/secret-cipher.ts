@@ -254,7 +254,7 @@ export class SecretCipher {
   async decryptSecret(envelope: SecretEnvelope, context: SecretEncryptionContext): Promise<string> {
     assertSecretEnvelope(envelope);
     const aad = valueAad(envelope.formatVersion, context);
-    if (envelope.providerId !== this.provider.providerId) {
+    if (!this.reads(envelope.providerId)) {
       throw new KeyNotFoundError();
     }
     const dataKey = await this.provider.unwrapDataKey(envelope, dataKeyContext(context));
@@ -309,7 +309,7 @@ export class SecretCipher {
   ): Promise<string> {
     assertSecretEnvelope(envelope);
     const aad = credentialAad(envelope.formatVersion, context);
-    if (envelope.providerId !== this.provider.providerId) {
+    if (!this.reads(envelope.providerId)) {
       throw new KeyNotFoundError();
     }
     const dataKey = await this.provider.unwrapDataKey(envelope, credentialKeyContext(context));
@@ -333,7 +333,7 @@ export class SecretCipher {
    */
   async verifySecret(envelope: SecretEnvelope, context: SecretEncryptionContext): Promise<void> {
     assertSecretEnvelope(envelope);
-    if (envelope.providerId !== this.provider.providerId) {
+    if (!this.reads(envelope.providerId)) {
       throw new KeyNotFoundError();
     }
     const aad = valueAad(envelope.formatVersion, context);
@@ -343,6 +343,29 @@ export class SecretCipher {
     } finally {
       dataKey.destroy();
     }
+  }
+
+  /** The same proof as {@link verifySecret}, for a provider credential. */
+  async verifyCredential(
+    envelope: SecretEnvelope,
+    context: CredentialEncryptionContext,
+  ): Promise<void> {
+    assertSecretEnvelope(envelope);
+    if (!this.reads(envelope.providerId)) {
+      throw new KeyNotFoundError();
+    }
+    const aad = credentialAad(envelope.formatVersion, context);
+    const dataKey = await this.provider.unwrapDataKey(envelope, credentialKeyContext(context));
+    try {
+      dataKey.use((key) => open(key, envelope, aad)).fill(0);
+    } finally {
+      dataKey.destroy();
+    }
+  }
+
+  /** Envelopes are opened only by the provider they name, or one that says it reads that id. */
+  private reads(providerId: string): boolean {
+    return providerId === this.provider.providerId || this.provider.reads?.(providerId) === true;
   }
 
   /**
@@ -356,19 +379,67 @@ export class SecretCipher {
     context: SecretEncryptionContext,
   ): Promise<RewrapResult> {
     assertSecretEnvelope(envelope);
-    if (envelope.providerId !== this.provider.providerId) {
+    if (!this.reads(envelope.providerId)) {
       throw new KeyNotFoundError();
     }
-    const active = await this.provider.getActiveKeyVersion();
-    if (envelope.keyId === active.keyId && envelope.keyVersion === active.keyVersion) {
+    const keyContext = dataKeyContext(context);
+    const active = await this.provider.getActiveKeyVersion(keyContext);
+    if (
+      envelope.providerId === this.provider.providerId &&
+      envelope.keyId === active.keyId &&
+      envelope.keyVersion === active.keyVersion
+    ) {
       return { envelope, changed: false };
     }
-    const keyContext = dataKeyContext(context);
     const dataKey = await this.provider.unwrapDataKey(envelope, keyContext);
     try {
       // Prove the data key and context match the value before committing to a new wrap.
       const check = dataKey.use((key) =>
         open(key, envelope, valueAad(envelope.formatVersion, context)),
+      );
+      check.fill(0);
+      const wrapped = await this.provider.wrapDataKey(dataKey, keyContext);
+      return {
+        envelope: {
+          ...envelope,
+          providerId: wrapped.providerId,
+          keyId: wrapped.keyId,
+          keyVersion: wrapped.keyVersion,
+          wrappedKey: wrapped.wrappedKey,
+        },
+        changed: true,
+      };
+    } finally {
+      dataKey.destroy();
+    }
+  }
+
+  /**
+   * The same as {@link rewrapSecret}, for a provider credential: the data key
+   * moves to the provider's active key and the credential ciphertext stays as
+   * it is.
+   */
+  async rewrapCredential(
+    envelope: SecretEnvelope,
+    context: CredentialEncryptionContext,
+  ): Promise<RewrapResult> {
+    assertSecretEnvelope(envelope);
+    if (!this.reads(envelope.providerId)) {
+      throw new KeyNotFoundError();
+    }
+    const keyContext = credentialKeyContext(context);
+    const active = await this.provider.getActiveKeyVersion(keyContext);
+    if (
+      envelope.providerId === this.provider.providerId &&
+      envelope.keyId === active.keyId &&
+      envelope.keyVersion === active.keyVersion
+    ) {
+      return { envelope, changed: false };
+    }
+    const dataKey = await this.provider.unwrapDataKey(envelope, keyContext);
+    try {
+      const check = dataKey.use((key) =>
+        open(key, envelope, credentialAad(envelope.formatVersion, context)),
       );
       check.fill(0);
       const wrapped = await this.provider.wrapDataKey(dataKey, keyContext);

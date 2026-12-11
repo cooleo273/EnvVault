@@ -77,6 +77,9 @@ export const ENVIRONMENT_ROLE_KEYS = [
   'environment-writer',
   'environment-exporter',
   'environment-approver',
+  'environment-releaser',
+  'environment-sharer',
+  'environment-rotator',
 ] as const;
 export const environmentRoleKeySchema = z.enum(ENVIRONMENT_ROLE_KEYS);
 export type EnvironmentRoleKey = z.infer<typeof environmentRoleKeySchema>;

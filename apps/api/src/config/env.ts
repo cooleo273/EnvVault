@@ -114,7 +114,7 @@ export const envSchema = z
      * implicitly. `local` is the self-managed development keyring and is
      * refused in production.
      */
-    ENCRYPTION_PROVIDER: z.enum(['none', 'local']).default('none'),
+    ENCRYPTION_PROVIDER: z.enum(['none', 'local', 'openbao']).default('none'),
     /** Absolute path of the keyring created by `pnpm crypto:init:dev`. */
     ENCRYPTION_KEYRING_FILE: z.string().min(1).optional(),
     /** Alternative to the file: base64 of the keyring JSON (server-side secret). */
@@ -127,6 +127,57 @@ export const envSchema = z
     ENCRYPTION_SELF_MANAGED_ACKNOWLEDGED: booleanString.default(false),
 
     /*
+     * `openbao`: the platform key is a Transit key in a self hosted OpenBao
+     * (docs/design/key-management.md). The API signs in with AppRole and only
+     * asks for workspace keys to be wrapped and unwrapped. Development and CI
+     * only for now.
+     */
+    OPENBAO_ADDR: z.url({ protocol: /^https?$/ }).optional(),
+    OPENBAO_NAMESPACE: z.string().min(1).max(200).optional(),
+    OPENBAO_TRANSIT_MOUNT: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+      .default('transit'),
+    OPENBAO_TRANSIT_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+      .optional(),
+    OPENBAO_APPROLE_MOUNT: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+      .default('approle'),
+    OPENBAO_ROLE_ID: z.string().min(1).max(200).optional(),
+    /** Absolute path of a file holding the AppRole secret id. Read at every sign in. */
+    OPENBAO_SECRET_ID_FILE: z.string().min(1).optional(),
+    /** How long an unwrapped workspace key stays in memory. Also the delay of a revocation. */
+    ENCRYPTION_KEK_CACHE_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(300),
+    /**
+     * With `openbao`, during migration only: the old keyring, used to read
+     * envelopes that still name it. Nothing is written with it.
+     */
+    ENCRYPTION_LEGACY_KEYRING_FILE: z.string().min(1).optional(),
+    /**
+     * Lets a workspace put its key under its own Vault or OpenBao Transit key.
+     * Off by default; needs ENCRYPTION_PROVIDER=openbao, because the
+     * credential for the customer's provider is sealed under the platform root.
+     */
+    BYOK_VAULT_ENABLED: booleanString.default(false),
+    /**
+     * Hostnames of customer key providers that may resolve to a private or
+     * loopback address (a Vault on an internal network). Exact names, comma
+     * separated. Every other name must resolve to public addresses only.
+     */
+    BYOK_VAULT_ALLOWED_HOSTS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((host) => host.trim().toLowerCase())
+          .filter((host) => host !== ''),
+      ),
+
+    /*
      * HMAC keys for audit seals and idempotency fingerprints, created with
      * `pnpm ops integrity:init-key`. Kept outside the database. Required in
      * production; without it development seals nothing.
@@ -136,6 +187,41 @@ export const envSchema = z
     AUDIT_SEAL_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
     /** Seconds between polls for queued maintenance jobs (retention); 0 turns the worker off. */
     MAINTENANCE_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(15),
+    /** Seconds between integration worker passes; 0 turns the worker and scheduler off. */
+    INTEGRATION_WORKER_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(5),
+    /**
+     * Seconds between collaboration sweeps (expired change requests, temporary
+     * access and shares); 0 turns the sweep off. Expiry itself never depends on
+     * it: an expired grant or share is refused on every request.
+     */
+    COLLABORATION_SWEEP_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
+    /** Longest temporary access a person can be granted, in hours (ceiling 720). */
+    TEMPORARY_ACCESS_MAX_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+    /** Change request creations, revisions, decisions and applies by one user, per minute. */
+    CHANGE_REQUEST_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+    /** Comments by one user, per minute. */
+    COMMENT_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+    /** Secret shares created by one user, per minute. */
+    SECRET_SHARE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    /** Shared values opened by one signed in user, per minute, and per share. */
+    SECRET_SHARE_RETRIEVE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    SECRET_SHARE_RETRIEVE_RESOURCE_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(10),
+    /**
+     * Seconds between lifecycle worker passes (rotations, expiry warnings,
+     * detection rules, alert escalation); 0 turns the worker off. Expiry status
+     * never depends on it: it is computed from the recorded date on every read.
+     */
+    LIFECYCLE_WORKER_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(15),
+    /** Rotations one instance runs at a time. */
+    LIFECYCLE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+    /** Rotation requests, retries and cancellations by one user, per minute. */
+    ROTATION_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    /** Name searches across a workspace by one user, per minute. */
+    SEARCH_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(120),
+    /** Sync jobs one instance runs at a time. */
+    INTEGRATION_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+    /** Minutes between scheduled connection checks; 0 turns them off. Failures back off from this. */
+    INTEGRATION_HEALTH_CHECK_MINUTES: z.coerce.number().int().min(0).max(1440).default(60),
 
     /*
      * Bulk secret operations (docs/secrets.md). Each limit may be lowered,
@@ -265,6 +351,58 @@ export const envSchema = z
         path: ['ENCRYPTION_PROVIDER'],
         message: 'must be "local" when a keyring is configured (keys are never ignored silently)',
       });
+    }
+    const openbaoSettings = [
+      'OPENBAO_ADDR',
+      'OPENBAO_TRANSIT_KEY',
+      'OPENBAO_ROLE_ID',
+      'OPENBAO_SECRET_ID_FILE',
+    ] as const;
+    if (env.BYOK_VAULT_ENABLED && env.ENCRYPTION_PROVIDER !== 'openbao') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BYOK_VAULT_ENABLED'],
+        message: 'needs ENCRYPTION_PROVIDER=openbao',
+      });
+    }
+    if (env.ENCRYPTION_PROVIDER !== 'openbao') {
+      for (const name of [...openbaoSettings, 'ENCRYPTION_LEGACY_KEYRING_FILE'] as const) {
+        if (env[name] !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'is only used with ENCRYPTION_PROVIDER=openbao',
+          });
+        }
+      }
+    } else {
+      for (const name of openbaoSettings) {
+        if (env[name] === undefined) {
+          ctx.addIssue({ code: 'custom', path: [name], message: 'is required for openbao' });
+        }
+      }
+      if (keyringSources > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENCRYPTION_KEYRING_FILE'],
+          message:
+            'is not used with openbao; name the old keyring in ENCRYPTION_LEGACY_KEYRING_FILE while migrating',
+        });
+      }
+      for (const name of ['OPENBAO_SECRET_ID_FILE', 'ENCRYPTION_LEGACY_KEYRING_FILE'] as const) {
+        const value = env[name];
+        if (value !== undefined && !isAbsolute(value)) {
+          ctx.addIssue({ code: 'custom', path: [name], message: 'must be an absolute path' });
+        }
+      }
+      if (env.NODE_ENV === 'production') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENCRYPTION_PROVIDER'],
+          message:
+            'openbao is for development and CI until a staging deployment and an independent review exist (docs/design/key-management.md)',
+        });
+      }
     }
     if (env.ENCRYPTION_PROVIDER === 'local') {
       if (keyringSources !== 1) {

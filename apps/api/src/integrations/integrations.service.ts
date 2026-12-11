@@ -1,6 +1,7 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { SECRET_ENVELOPE_ALGORITHM, type SecretEnvelope } from '@envvault/crypto';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { isCryptoError, SECRET_ENVELOPE_ALGORITHM, type SecretEnvelope } from '@envvault/crypto';
 import {
+  createAuthorizedProjectScope,
   createRepositories,
   getConstraintViolation,
   type IntegrationConnectionRecord,
@@ -18,8 +19,10 @@ import {
   INTEGRATION_ERROR_CODES,
   INTEGRATION_LIMITS,
   type IntegrationConnection,
+  type IntegrationHealthStatus,
   type IntegrationList,
   type IntegrationMapping,
+  NOTIFICATION_TYPES,
   type ProviderProjectList,
 } from '@envvault/shared';
 import type { z } from 'zod';
@@ -33,8 +36,9 @@ import {
   EnvironmentAccessService,
   type ProjectCaller,
 } from '../intelligence/environment-access.service.js';
+import { hourBucket, NotificationsService } from '../notifications/notifications.service.js';
 import { SensitiveRateLimiter } from '../rate-limit/sensitive-rate-limiter.js';
-import { cryptoFailure } from '../secrets/secret-vault.service.js';
+import { cryptoFailure, keyProviderFailureAction } from '../secrets/secret-vault.service.js';
 import { ProviderError, VercelClient } from './vercel-client.js';
 
 type Out<T extends z.ZodType> = z.output<T>;
@@ -89,6 +93,24 @@ export function providerFailure(error: unknown): ApiException {
   }
 }
 
+/** What a provider failure says about the connection, as opposed to about one request. */
+export function healthFromCode(code: string): IntegrationHealthStatus {
+  switch (code) {
+    case INTEGRATION_ERROR_CODES.PROVIDER_AUTH_FAILED:
+      return 'AUTH_EXPIRED';
+    case INTEGRATION_ERROR_CODES.PROVIDER_FORBIDDEN:
+      return 'PERMISSION_DENIED';
+    case INTEGRATION_ERROR_CODES.PROVIDER_UNAVAILABLE:
+      return 'PROVIDER_UNAVAILABLE';
+    default:
+      return 'DEGRADED';
+  }
+}
+
+export const isLastingFailure = (code: string): boolean =>
+  code === INTEGRATION_ERROR_CODES.PROVIDER_AUTH_FAILED ||
+  code === INTEGRATION_ERROR_CODES.PROVIDER_FORBIDDEN;
+
 export type VercelClientFactory = (token: string, teamId: string | null) => VercelClient;
 export const VERCEL_CLIENT_FACTORY = Symbol('VERCEL_CLIENT_FACTORY');
 
@@ -124,11 +146,14 @@ export function configOf(connection: IntegrationConnectionRecord): VercelConfig 
  */
 @Injectable()
 export class IntegrationsService {
+  private readonly logger = new Logger(IntegrationsService.name);
+
   constructor(
     private readonly database: DatabaseService,
     private readonly encryption: SecretEncryptionService,
     private readonly access: EnvironmentAccessService,
     private readonly limiter: SensitiveRateLimiter,
+    private readonly notifications: NotificationsService,
     @Inject(VERCEL_CLIENT_FACTORY) private readonly clients: VercelClientFactory,
   ) {}
 
@@ -146,6 +171,7 @@ export class IntegrationsService {
       account: config.account,
       linkedProject: config.project,
       hasCredential: c.hasCredential,
+      health: c.disconnectedAt || c.status === 'DISABLED' ? 'DISABLED' : c.healthStatus,
       lastCheckedAt: iso(c.lastCheckedAt),
       lastErrorCode: c.lastErrorCode,
       lastSyncedAt: iso(c.lastSyncedAt),
@@ -177,6 +203,31 @@ export class IntegrationsService {
 
   /* -------------------------------------------------------------- credential */
 
+  /**
+   * Records that a credential could not be sealed or opened because of the
+   * key provider, the same way a secret value does. Recorded as the system:
+   * a credential is also opened by background synchronisation, with no caller.
+   */
+  private async auditKeyFailure(scope: ProjectScope, error: unknown): Promise<void> {
+    const action = keyProviderFailureAction(error);
+    if (!action) return;
+    try {
+      await this.repos.audit.appendSystem({
+        workspaceId: scope.workspaceId,
+        projectId: scope.projectId,
+        action,
+        outcome: 'FAILURE',
+        resourceType: 'workspace',
+        metadata: {
+          errorCode: isCryptoError(error) ? error.code : null,
+          source: 'integration_credential',
+        },
+      });
+    } catch {
+      this.logger.warn('Could not record a key provider failure for an integration credential');
+    }
+  }
+
   private async seal(
     scope: ProjectScope,
     connectionId: string,
@@ -189,6 +240,7 @@ export class IntegrationsService {
         connectionId: connectionId.toLowerCase(),
       });
     } catch (error) {
+      await this.auditKeyFailure(scope, error);
       throw cryptoFailure(error);
     }
     const workspace = workspaceScopeOf(scope);
@@ -259,9 +311,16 @@ export class IntegrationsService {
         },
       );
     } catch (error) {
+      await this.auditKeyFailure(scope, error);
       throw cryptoFailure(error);
     }
     return this.clients(token, configOf(connection).teamId);
+  }
+
+  /** The scope of a connection found by id, for background work. */
+  async scopeOf(id: string): Promise<ProjectScope | null> {
+    const row = await this.repos.integrations.connectionScope(id);
+    return row ? createAuthorizedProjectScope(row.workspaceId, row.projectId) : null;
   }
 
   async connection(caller: ProjectCaller, id: string): Promise<IntegrationConnectionRecord> {
@@ -272,17 +331,41 @@ export class IntegrationsService {
 
   /** Records a provider failure on the connection (health) and rethrows it as an API error. */
   async providerError(caller: ProjectCaller, id: string, error: unknown): Promise<never> {
-    if (error instanceof ProviderError) {
-      const lasting =
-        error.code === INTEGRATION_ERROR_CODES.PROVIDER_AUTH_FAILED ||
-        error.code === INTEGRATION_ERROR_CODES.PROVIDER_FORBIDDEN;
-      await this.repos.integrations.updateConnection(caller.project.scope, id, {
-        lastCheckedAt: new Date(),
-        lastErrorCode: error.code,
-        ...(lasting ? { status: 'ERROR' as const } : {}),
-      });
-    }
+    if (error instanceof ProviderError) await this.noteFailure(caller.project.scope, id, error);
     throw providerFailure(error);
+  }
+
+  /** Records what a provider failure means for the connection and tells those who manage it. */
+  async noteFailure(scope: ProjectScope, id: string, error: ProviderError): Promise<void> {
+    const lasting = isLastingFailure(error.code);
+    const now = new Date();
+    await this.repos.integrations.updateConnection(scope, id, {
+      lastCheckedAt: now,
+      lastErrorCode: error.code,
+      healthStatus: healthFromCode(error.code),
+      ...(lasting ? { status: 'ERROR' as const } : {}),
+    });
+    if (lasting) await this.notifyLastingFailure(scope, id, error.code, now);
+  }
+
+  async notifyLastingFailure(
+    scope: ProjectScope,
+    id: string,
+    code: string,
+    now: Date,
+  ): Promise<void> {
+    await this.notifications.notify({
+      scope,
+      type: NOTIFICATION_TYPES.connectionAuthFailed,
+      title: 'An integration lost access to its provider',
+      body:
+        code === INTEGRATION_ERROR_CODES.PROVIDER_AUTH_FAILED
+          ? 'The provider refused the stored token. Replace it to resume synchronisation.'
+          : 'The token can no longer reach this team or project. Check its access.',
+      path: 'integrations/vercel',
+      dedupe: `${NOTIFICATION_TYPES.connectionAuthFailed}:${id}:${String(hourBucket(now))}`,
+      audience: { permission: 'integration:manage' },
+    });
   }
 
   /* ------------------------------------------------------------- connections */
@@ -390,25 +473,6 @@ export class IntegrationsService {
     return this.get(caller, id);
   }
 
-  /** Checks the stored token against Vercel and records the result. */
-  async check(caller: ProjectCaller, id: string): Promise<IntegrationConnection> {
-    const connection = await this.connection(caller, id);
-    const client = await this.client(caller.project.scope, connection);
-    try {
-      await client.account();
-      if (configOf(connection).project)
-        await client.project(configOf(connection).project?.id ?? '');
-    } catch (error) {
-      return this.providerError(caller, id, error);
-    }
-    await this.repos.integrations.updateConnection(caller.project.scope, id, {
-      status: 'ACTIVE',
-      lastCheckedAt: new Date(),
-      lastErrorCode: null,
-    });
-    return this.get(caller, id);
-  }
-
   async setEnabled(
     caller: ProjectCaller,
     id: string,
@@ -429,6 +493,17 @@ export class IntegrationsService {
         { provider: 'vercel' },
       );
     });
+    if (!enabled) {
+      await this.notifications.notify({
+        scope: caller.project.scope,
+        type: NOTIFICATION_TYPES.integrationDisabled,
+        title: `${connection.name} was disabled`,
+        body: 'Queued and scheduled synchronisations stop until it is enabled again.',
+        path: 'integrations',
+        dedupe: `${NOTIFICATION_TYPES.integrationDisabled}:${id}:${String(hourBucket(new Date()))}`,
+        audience: { permission: 'integration:manage' },
+      });
+    }
     return this.get(caller, id);
   }
 
@@ -437,7 +512,15 @@ export class IntegrationsService {
     await this.connection(caller, id);
     await withTransaction(this.database.client, async (tx) => {
       const repos = createRepositories(tx);
-      if (await repos.integrations.disconnect(caller.project.scope, id, new Date())) {
+      const now = new Date();
+      for (const job of await repos.syncJobs.activeForConnection(id)) {
+        await repos.syncJobs.cancel(job.id, {
+          now,
+          errorCode: INTEGRATION_ERROR_CODES.INTEGRATION_DISABLED,
+          errorMessage: 'The integration was disconnected',
+        });
+      }
+      if (await repos.integrations.disconnect(caller.project.scope, id, now)) {
         await this.audit(repos, caller, id, 'integration.disconnected', { provider: 'vercel' });
       }
     });

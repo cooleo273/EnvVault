@@ -26,6 +26,7 @@ model Project {
   visits                 ProjectVisit[]
   serviceIdentities      ServiceIdentity[]
   integrationConnections IntegrationConnection[]
+  securityAlerts         SecurityAlert[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId])
@@ -94,7 +95,13 @@ model Environment {
   secrets                Secret[]
   accessPolicies         AccessPolicy[]
   changeRequests         ChangeRequest[]
+  temporaryAccessGrants  TemporaryAccessGrant[]
+  secretShares           SecretShare[]
+  lifecycleDefaults      EnvironmentLifecycleDefaults?
+  credentialRotations    CredentialRotation[]
+  securityAlerts         SecurityAlert[]
   syncJobs               IntegrationSyncJob[]
+  integrationApprovals   IntegrationApproval[]
   integrationMappings    IntegrationEnvironmentMapping[]
   baseEnvironment        Environment?                    @relation("EnvironmentInheritance", fields: [workspaceId, projectId, baseEnvironmentId], references: [workspaceId, projectId, id], onDelete: NoAction, onUpdate: NoAction, map: "environments_base_environment_fkey")
   inheritingEnvironments Environment[]                   @relation("EnvironmentInheritance")

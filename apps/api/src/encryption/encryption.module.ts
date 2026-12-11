@@ -19,7 +19,7 @@ export class EncryptionModule {
         KeyManagementService,
         SecretEncryptionService,
       ],
-      exports: [KeyManagementService, SecretEncryptionService],
+      exports: [KeyManagementService, SecretEncryptionService, ENCRYPTION_RUNTIME],
     };
   }
 }

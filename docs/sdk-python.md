@@ -190,3 +190,8 @@ rejects, and a proprietary licence identifier. To publish:
    the wheel's contents.
 5. Upload from CI with PyPI trusted publishing (no stored token), first to
    TestPyPI.
+
+## Integration automation
+
+Not in this SDK. It is a machine identity client for runtime values, and integration routes
+are for people only: machine tokens are refused on them. Use the TypeScript SDK or the REST API.

@@ -1,42 +1,19 @@
-import type { ProjectDetail, WorkspaceDetail } from '@envvault/shared';
+import type { EnvironmentSummary, ProjectDetail, WorkspaceDetail } from '@envvault/shared';
 import { Archive } from 'lucide-react';
 import { StatusBadge } from '@/components/feedback/status-badge';
-import { Breadcrumbs, type BreadcrumbItem } from '@/components/layout/page-header';
 import { WorkspaceTabs } from '@/features/workspaces/workspace-tabs';
 import { FavoriteToggle } from './favorite-toggle';
+import { ProjectBreadcrumbs } from './project-breadcrumbs';
 import { ProjectAvatar } from './visual';
-
-/** Workspace › Projects › Project › (optional trail). */
-export function ProjectBreadcrumbs({
-  workspace,
-  project,
-  trail = [],
-}: {
-  workspace: Pick<WorkspaceDetail, 'id' | 'name'>;
-  project: Pick<ProjectDetail, 'id' | 'name'>;
-  trail?: BreadcrumbItem[];
-}) {
-  const base = `/workspaces/${workspace.id}`;
-  return (
-    <Breadcrumbs
-      items={[
-        { label: workspace.name, href: base },
-        { label: 'Projects', href: `${base}/projects` },
-        trail.length
-          ? { label: project.name, href: `${base}/projects/${project.id}` }
-          : { label: project.name },
-        ...trail,
-      ]}
-    />
-  );
-}
 
 export function ProjectHeader({
   workspace,
   project,
+  environments,
 }: {
   workspace: Pick<WorkspaceDetail, 'id' | 'name' | 'archivedAt'>;
   project: ProjectDetail;
+  environments: EnvironmentSummary[];
 }) {
   const base = `/workspaces/${workspace.id}/projects/${project.id}`;
   const can = (p: string) => project.permissions.includes(p);
@@ -51,6 +28,7 @@ export function ProjectHeader({
     ...(can('service_identity:read') || can('integration:read')
       ? [{ href: `${base}/integrations`, label: 'Integrations' }]
       : []),
+    { href: `${base}/change-requests`, label: 'Change requests' },
     { href: `${base}/activity`, label: 'Activity' },
     ...(can('project:update') || can('project:archive') || can('project:delete')
       ? [{ href: `${base}/settings`, label: 'Settings' }]
@@ -59,7 +37,11 @@ export function ProjectHeader({
   return (
     <>
       <div className="flex flex-col gap-3">
-        <ProjectBreadcrumbs workspace={workspace} project={project} />
+        <ProjectBreadcrumbs
+          workspace={{ id: workspace.id, name: workspace.name }}
+          project={{ id: project.id, name: project.name }}
+          environments={environments}
+        />
         <div className="flex items-start gap-3">
           <ProjectAvatar icon={project.icon} color={project.color} size="lg" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">

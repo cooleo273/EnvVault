@@ -79,4 +79,58 @@ describe('permission and role catalog', () => {
   it('keeps approvers from approving with write access', () => {
     expect(roleByKey('environment-approver').permissions).not.toContain('secret:write');
   });
+
+  it('gives sharing only to project admins and the sharer role', () => {
+    const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('secret:share')).map(
+      (r) => r.key,
+    );
+    expect(holders.sort()).toEqual(['environment-sharer', 'project-admin']);
+  });
+
+  it('separates reviewing a change from applying it and from writing directly', () => {
+    const releaser = roleByKey('environment-releaser').permissions;
+    expect(releaser).toContain('change_request:apply');
+    for (const other of ['change_request:review', 'secret:write', 'secret:read', 'secret:share']) {
+      expect(releaser).not.toContain(other);
+    }
+    expect(roleByKey('environment-approver').permissions).not.toContain('change_request:apply');
+    for (const key of ['project-developer', 'project-viewer', 'project-deployer']) {
+      const permissions = roleByKey(key).permissions;
+      for (const sensitive of ['change_request:apply', 'secret:share'] as const) {
+        expect(permissions).not.toContain(sensitive);
+      }
+    }
+  });
+
+  it('gives rotation only to project admins and the rotator role, which reads nothing', () => {
+    const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('secret:rotate')).map(
+      (r) => r.key,
+    );
+    expect(holders.sort()).toEqual(['environment-rotator', 'project-admin']);
+    const rotator = roleByKey('environment-rotator').permissions;
+    for (const other of [
+      'secret:read',
+      'secret:write',
+      'secret:export',
+      'rotation_policy:manage',
+    ]) {
+      expect(rotator).not.toContain(other);
+    }
+  });
+
+  it('lets owners and admins see the workspace key, and only owners change it', () => {
+    const holders = (permission: string) =>
+      SYSTEM_ROLES.filter((r) => (r.permissions as readonly string[]).includes(permission))
+        .map((r) => r.key)
+        .sort();
+    expect(holders('workspace_key:read')).toEqual(['admin', 'owner']);
+    expect(holders('workspace_key:manage')).toEqual(['owner']);
+  });
+
+  it('keeps alert management with workspace owners and admins', () => {
+    const holders = SYSTEM_ROLES.filter((r) => r.permissions.includes('security_alert:manage')).map(
+      (r) => r.key,
+    );
+    expect(holders.sort()).toEqual(['admin', 'owner']);
+  });
 });

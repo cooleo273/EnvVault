@@ -10,7 +10,7 @@ import {
   withTransaction,
   workspaceScopeOf,
 } from '@envvault/database';
-import { SECRET_ERROR_CODES } from '@envvault/shared';
+import { ENCRYPTION_ALERTS, SECRET_ERROR_CODES } from '@envvault/shared';
 import { ApiException } from '../common/api-exception.js';
 import type { ValidationExceptionBody } from '../common/filters/all-exceptions.filter.js';
 import { uuidV7 } from '../common/uuid-v7.js';
@@ -67,6 +67,20 @@ export function cryptoFailure(error: unknown): ApiException {
       'Encryption keys are not available, so values cannot be stored or read right now.',
     );
   }
+  if (code === 'KEY_PROVIDER_UNAVAILABLE') {
+    return new ApiException(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      SECRET_ERROR_CODES.KEY_PROVIDER_UNAVAILABLE,
+      'The key provider is not answering, so values cannot be stored or read right now.',
+    );
+  }
+  if (code === 'KEY_ACCESS_DENIED') {
+    return new ApiException(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      SECRET_ERROR_CODES.KEY_ACCESS_DENIED,
+      'The key provider refused access to this workspace key, so its values cannot be stored or read.',
+    );
+  }
   if (code === 'INVALID_INPUT') {
     return new ApiException(HttpStatus.BAD_REQUEST, 'BAD_REQUEST', 'The value cannot be stored');
   }
@@ -75,6 +89,18 @@ export function cryptoFailure(error: unknown): ApiException {
     SECRET_ERROR_CODES.SECRET_INTEGRITY_ERROR,
     'The stored value failed an integrity check and was not returned.',
   );
+}
+
+/**
+ * The audit action recorded when a read or write failed because the key
+ * provider was down or refused access, or null for any other failure. The
+ * lifecycle worker raises alerts from these, per workspace.
+ */
+export function keyProviderFailureAction(error: unknown): string | null {
+  const code = isCryptoError(error) ? error.code : null;
+  if (code === 'KEY_PROVIDER_UNAVAILABLE') return ENCRYPTION_ALERTS.unavailable.action;
+  if (code === 'KEY_ACCESS_DENIED') return ENCRYPTION_ALERTS.denied.action;
+  return null;
 }
 
 export function errorLabel(error: unknown): string {
@@ -134,6 +160,8 @@ export class SecretVault {
    * Encrypts a value under the active key for a new version and resolves its
    * key row. Writes nothing on failure (except the failure audit event).
    * Pass the same `keyRows` map for a batch to resolve each key row once.
+   * `versionId` is given only where the row id exists before the value does
+   * (a proposed value is stored on its change request item, under that id).
    */
   async seal(
     ctx: SecretRequestContext,
@@ -142,8 +170,8 @@ export class SecretVault {
     action: string,
     provenance: VersionProvenance,
     keyRows = new Map<string, string>(),
+    versionId = uuidV7(),
   ): Promise<NewSecretVersion> {
-    const versionId = uuidV7();
     let envelope: SecretEnvelope;
     try {
       envelope = await this.encryption.encryptSecret(value, this.context(ctx, secretId, versionId));
@@ -348,6 +376,28 @@ export class SecretVault {
               : 'UNKNOWN',
         },
         { outcome: 'FAILURE', resourceType },
+      );
+    } catch (auditError) {
+      this.logger.error(`Could not record ${action} (${errorLabel(auditError)})`);
+    }
+    await this.auditProviderFailure(ctx, error);
+  }
+
+  /**
+   * A key provider that is down or refuses access is recorded under its own
+   * action, per workspace, so the monitor can raise an alert from the count.
+   */
+  private async auditProviderFailure(ctx: VaultContext, error: unknown): Promise<void> {
+    const action = keyProviderFailureAction(error);
+    if (!action) return;
+    try {
+      await this.audit(
+        this.repos,
+        ctx,
+        action,
+        null,
+        { errorCode: isCryptoError(error) ? error.code : null, source: 'secret_value' },
+        { outcome: 'FAILURE', resourceType: 'workspace' },
       );
     } catch (auditError) {
       this.logger.error(`Could not record ${action} (${errorLabel(auditError)})`);

@@ -36,6 +36,8 @@ export const PERMISSIONS = {
   'secret:rollback': 'Restore a previous secret version',
   'secret:export': 'Export decrypted values in bulk (download as a file)',
   'secret:runtime': 'Load decrypted values into a local process (envvault run); never a file',
+  'secret:share':
+    'Share one secret value with a named person or through an expiring link (also needs secret:read)',
   'service_identity:read':
     'View machine identities, their credentials (never the tokens) and grants',
   'service_identity:manage':
@@ -48,6 +50,14 @@ export const PERMISSIONS = {
   'integration:read': 'View integrations',
   'integration:manage': 'Configure integrations and sync jobs',
   'rotation_policy:manage': 'Configure secret rotation policies',
+  'secret:rotate':
+    'Replace a credential through a rotation (the replacement is created or supplied, never shown)',
+  'security_alert:manage':
+    'Acknowledge, assign and resolve security alerts and tune detection rules',
+  'workspace_key:read':
+    'View which key provider protects the workspace, its health and migration progress (never a credential)',
+  'workspace_key:manage':
+    'Propose and approve changes to the key that protects the workspace, including a customer managed key',
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -74,10 +84,13 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permiss
   'secret:rollback',
   'secret:export',
   'secret:runtime',
+  'secret:share',
+  'secret:rotate',
   'service_identity:manage',
   'access_policy:manage',
   'change_request:apply',
   'integration:manage',
+  'workspace_key:manage',
 ]);
 
 export function isPermissionKey(value: string): value is PermissionKey {

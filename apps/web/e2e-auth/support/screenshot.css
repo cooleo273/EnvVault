@@ -1,0 +1,7 @@
+/* What changes between two runs of the same code and says nothing about the design. */
+nextjs-portal {
+  display: none !important;
+}
+time {
+  visibility: hidden !important;
+}

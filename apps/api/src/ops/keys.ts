@@ -88,10 +88,17 @@ export async function keysStatus(ops: OpsContext): Promise<number> {
           c.kmsKeyVersion === String(entry.keyVersion),
       )
       .reduce((sum, c) => sum + c.versions, 0);
+    const credentials = await createRepositories(ops.db).keyMaintenance.credentialReferences({
+      kmsProvider: PROVIDER,
+      kmsKeyRef: keyring.keyId,
+      keyVersion: entry.keyVersion,
+    });
     const note =
-      entry.status === 'decrypt-only' && references === 0
-        ? '  (no references: can be retired)'
-        : '';
+      credentials > 0
+        ? `  (${String(credentials)} integration tokens: replace them before retiring)`
+        : entry.status === 'decrypt-only' && references === 0
+          ? '  (no references: can be retired)'
+          : '';
     ops.io.out(
       `  v${String(entry.keyVersion)}  ${entry.status.padEnd(12)}  ${String(references).padStart(8)} secret versions${note}`,
     );
@@ -346,6 +353,24 @@ export async function keysRetire(
     kmsKeyRef: keyring.keyId,
     keyVersion: String(options.version),
   });
+  const credentials = await createRepositories(ops.db).keyMaintenance.credentialReferences({
+    kmsProvider: PROVIDER,
+    kmsKeyRef: keyring.keyId,
+    keyVersion: options.version,
+  });
+  if (credentials !== 0) {
+    throw new OpsError(
+      `${String(credentials)} integration tokens still use v${String(options.version)}. Replace each token in its integration first; retiring would leave them unreadable.`,
+    );
+  }
+  const staged = await createRepositories(ops.db).rotations.stagedEnvelopes(
+    String(options.version),
+  );
+  if (staged !== 0) {
+    throw new OpsError(
+      `${String(staged)} credential rotations hold a replacement encrypted with v${String(options.version)}. Let them finish or cancel them first.`,
+    );
+  }
   const proposals = await createRepositories(ops.db).keyMaintenance.changeRequestEnvelopes();
   if (proposals !== 0) {
     throw new OpsError(

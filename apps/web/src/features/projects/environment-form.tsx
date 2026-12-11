@@ -196,7 +196,9 @@ export function EnvironmentForm(props: Props) {
       </div>
       <FormField
         label="Expected variables"
-        description="Optional. One key per line (e.g. DATABASE_URL or API_KEY - Payment provider key). Names only — values arrive with secrets management in the next phase."
+        description={
+          'Optional. One key per line, such as DATABASE_URL. A note can follow the key after " - ". Names only, never values.'
+        }
         {...fieldError(state, 'expectedKeys')}
       >
         {(control) => (
@@ -206,7 +208,7 @@ export function EnvironmentForm(props: Props) {
             value={values.expectedKeys}
             rows={4}
             disabled={disabled}
-            className="font-mono text-xs"
+            className="font-mono text-sm"
             spellCheck={false}
             onChange={(e) => {
               set('expectedKeys', e.target.value);

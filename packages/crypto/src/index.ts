@@ -84,3 +84,36 @@ export {
   type IntegrityKeyFile,
   type IntegrityPurpose,
 } from './integrity-key.js';
+export {
+  encodeProviderContext,
+  workspaceKekContext,
+  type WorkspaceKekReference,
+} from './kek/context.js';
+export { AppRoleTokenSource, type AppRoleOptions } from './openbao/approle.js';
+export {
+  OPENBAO_PROVIDER_ID,
+  OpenBaoTransitProvider,
+  type OpenBaoProviderOptions,
+} from './openbao/openbao-provider.js';
+export {
+  TransitClient,
+  transitKeyVersion,
+  type TransitCiphertext,
+  type TransitClientOptions,
+} from './openbao/transit-client.js';
+export { MigratingKeyProvider } from './kek/migrating-provider.js';
+export {
+  KEK_CACHE_TTL_DEFAULT_MS,
+  KEK_PROVIDER_ID,
+  WorkspaceKeyProvider,
+  type StoredWorkspaceKek,
+  type WorkspaceKekStore,
+  type WorkspaceKeyProviderOptions,
+} from './kek/workspace-key-provider.js';
+export { startDevOpenBao, type DevOpenBao } from './openbao/dev-server.js';
+export { createSafeFetch, isPublicAddress, type SafeFetchOptions } from './outbound/safe-fetch.js';
+export {
+  ProviderCredentialCipher,
+  type ProviderCredentialContext,
+  type ProviderCredentialEnvelope,
+} from './kek/provider-credential.js';

@@ -175,6 +175,57 @@ describe('TypeScript SDK against the API', () => {
     await expect(narrow.runtime('development')).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it('runs a review and a share end to end without leaking the value', async () => {
+    const w = await api.world('sdk-collab');
+    const reviewer = h.newUser('sdk-collab-reviewer');
+    const membership = await api.addToProject(w, reviewer, 'project-admin');
+    const author = person(w.owner);
+    const second = person(reviewer);
+
+    const request = await author.createChangeRequest(w.ws, w.project, w.dev, {
+      kind: 'SECRET_CHANGE',
+      title: 'Add the gateway key',
+      items: [{ operation: 'CREATE', key: 'GATEWAY_KEY', value: VALUE }],
+    });
+    expect(request.status).toBe('PENDING_REVIEW');
+    expect(JSON.stringify(request)).not.toContain(VALUE);
+    const stamp = { revision: request.revision, proposalDigest: request.proposalDigest };
+
+    await expect(
+      author.approveChangeRequest(w.ws, w.project, request.id, stamp),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    const inbox = await second.approvalInbox(w.ws);
+    expect(inbox.items.map((item) => item.id)).toContain(request.id);
+    await second.createChangeRequestComment(w.ws, w.project, request.id, { body: 'Looks right.' });
+    expect((await author.changeRequestComments(w.ws, w.project, request.id)).items).toHaveLength(1);
+    const approved = await second.approveChangeRequest(w.ws, w.project, request.id, stamp);
+    expect(approved.status).toBe('APPROVED');
+
+    await api.stepUp(w.owner);
+    const applied = await author.applyChangeRequest(w.ws, w.project, request.id, stamp);
+    expect(applied.status).toBe('APPLIED');
+    const secret = (await collect(author.iterateSecrets(w.ws, w.project, w.dev))).find(
+      (s) => s.key === 'GATEWAY_KEY',
+    );
+    expect(secret).toBeDefined();
+
+    const share = await author.createSecretShare(w.ws, w.project, w.dev, secret?.id ?? '', {
+      recipientMembershipId: membership,
+      expiresInMinutes: 30,
+    });
+    expect(share.token).toBeNull();
+    expect((await second.receivedShares()).items.map((s) => s.id)).toEqual([share.id]);
+    const retrieved = await second.retrieveReceivedShare(share.id);
+    expect(retrieved.value).toBe(VALUE);
+    await expect(second.retrieveReceivedShare(share.id)).rejects.toMatchObject({
+      statusCode: 404,
+      code: 'SHARE_NOT_AVAILABLE',
+    });
+    await expect(
+      createEnvVaultClient({ baseUrl }).inspectShareLink(`evs_${'A'.repeat(43)}`),
+    ).rejects.toMatchObject({ statusCode: 404, code: 'SHARE_NOT_AVAILABLE' });
+  });
+
   it('cannot reach a protected environment without a direct grant', async () => {
     const w = await api.world('sdk-protected');
     const { issued } = await machine(w);

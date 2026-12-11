@@ -398,3 +398,352 @@ describe('trust binding management', () => {
     ]);
   });
 });
+
+describe('integration automation', () => {
+  const WS = '01a00000-0000-7000-8000-000000000001';
+  const PROJECT = '01a00000-0000-7000-8000-000000000002';
+  const JOB = '01a00000-0000-7000-8000-000000000003';
+  const job = {
+    id: JOB,
+    integrationId: WS,
+    mappingId: null,
+    environmentId: PROJECT,
+    status: 'DEAD_LETTERED',
+    trigger: 'SCHEDULED',
+    reason: null,
+    rule: null,
+    retryOfJobId: null,
+    attempt: 5,
+    maxAttempts: 5,
+    scheduledAt: '2026-01-01T00:00:00.000Z',
+    cancelRequested: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    startedAt: null,
+    finishedAt: null,
+    errorCode: 'PROVIDER_UNAVAILABLE',
+    errorMessage: null,
+    retryAfterSeconds: null,
+    counts: {},
+    items: [],
+    requestedBy: null,
+    redeployRequired: false,
+  };
+
+  it('reads jobs with filters and retries through the job route', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>((url) =>
+      Promise.resolve(
+        (url as string).includes('/retry')
+          ? json(202, job)
+          : json(200, { items: [job], page: 1, pageSize: 20, total: 1 }),
+      ),
+    );
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    const page = await client.listSyncJobs(WS, PROJECT, { status: 'DEAD_LETTERED', pageSize: 20 });
+    expect(page.items[0]?.status).toBe('DEAD_LETTERED');
+    expect(fetch.mock.calls[0]?.[0]).toContain('status=DEAD_LETTERED');
+    await client.retrySyncJob(WS, PROJECT, JOB);
+    expect(fetch.mock.calls[1]?.[0]).toContain(`/integrations/jobs/${JOB}/retry`);
+    expect(fetch.mock.calls[1]?.[1]?.method).toBe('POST');
+  });
+
+  it('never repeats a job creation on its own', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(rateLimited('0')));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    await expect(
+      client.createSyncJob(WS, PROJECT, JOB, JOB, { planHash: 'a'.repeat(64) }),
+    ).rejects.toBeInstanceOf(EnvVaultApiError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads notifications and marks them read', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>((_url, init) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? json(204, undefined)
+          : json(200, { items: [], page: 1, pageSize: 20, total: 0, unread: 0 }),
+      ),
+    );
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    expect((await client.notifications({ unreadOnly: true })).unread).toBe(0);
+    expect(fetch.mock.calls[0]?.[0]).toContain('unreadOnly=true');
+    await client.markAllNotificationsRead();
+    expect(fetch.mock.calls[1]?.[0]).toContain('/notifications/read-all');
+  });
+});
+
+describe('collaboration routes', () => {
+  const ID = '0197a000-0000-7000-8000-000000000001';
+  const TOKEN = `evs_${'A'.repeat(43)}`;
+  const retrieved = {
+    shareId: ID,
+    key: 'API_KEY',
+    type: 'SECRET',
+    version: 1,
+    value: 'synthetic-share-value',
+    remainingRetrievals: 0,
+    expiresAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  function recording(body: unknown) {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json(200, body)));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    const sent = (index: number) => {
+      const [url, init] = fetch.mock.calls[index] ?? [];
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      return {
+        url: typeof url === 'string' ? url : '',
+        method: init?.method,
+        authorization: headers.authorization,
+      };
+    };
+    return { client, fetch, sent };
+  }
+
+  it('sends share link calls without credentials unless asked to', async () => {
+    const { client, sent } = recording(retrieved);
+    await client.retrieveShareLink(TOKEN);
+    await client.retrieveShareLink(TOKEN, { authenticated: true });
+    expect(sent(0)).toMatchObject({ method: 'POST', authorization: undefined });
+    expect(sent(0).url).toMatch(/\/share-links\/retrieve$/);
+    expect(sent(1).authorization).toBe('Bearer token');
+    expect(sent(1).url).toMatch(/\/share-links\/retrieve-authenticated$/);
+  });
+
+  it('never repeats a retrieval that uses up a share', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.reject(new TypeError('offline')));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      retries: 3,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    await expect(client.retrieveReceivedShare(ID)).rejects.toBeDefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('addresses the inbox, temporary access and comment routes', async () => {
+    const { client, sent } = recording({ items: [], page: 1, pageSize: 20, total: 0 });
+    await client.temporaryAccess(ID, { page: 2 });
+    await client.secretShares(ID, ID, ID);
+    await client.changeRequests(ID, ID, { view: 'requested', q: 'rotate' });
+    expect(sent(0).url).toContain(`/workspaces/${ID}/temporary-access?page=2`);
+    expect(sent(1).url).toContain(`/environments/${ID}/shares`);
+    expect(sent(2).url).toContain(`/projects/${ID}/change-requests?view=requested&q=rotate`);
+  });
+
+  it('rejects a response that does not match the contract', async () => {
+    const { client } = recording({ ...retrieved, value: 7 });
+    await expect(client.retrieveReceivedShare(ID)).rejects.toBeDefined();
+  });
+});
+
+describe('credential lifecycle routes', () => {
+  const ID = '0197a000-0000-7000-8000-000000000001';
+  const OTHER = '0197a000-0000-7000-8000-000000000002';
+  const page = { items: [], page: 1, pageSize: 20, total: 0 };
+
+  function recording(body: unknown) {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json(200, body)));
+    const client = createEnvVaultClient({
+      baseUrl: BASE,
+      fetch,
+      getAccessToken: () => Promise.resolve('token'),
+    });
+    const sent = (index: number) => {
+      const [url, init] = fetch.mock.calls[index] ?? [];
+      return {
+        url: typeof url === 'string' ? url : '',
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? init.body : undefined,
+      };
+    };
+    return { client, sent };
+  }
+
+  it('addresses workspace key change requests and never gets a credential back', async () => {
+    const credential = 'synthetic-vault-secret-id-21c8';
+    const request = {
+      id: ID,
+      kind: 'WORKSPACE_KEY_CHANGE',
+      status: 'PENDING_REVIEW',
+      title: 'Change the workspace key to VAULT_TRANSIT',
+      description: 'Move to our own key',
+      revision: 1,
+      proposalDigest: 'a'.repeat(64),
+      workspaceId: ID,
+      project: null,
+      environment: null,
+      requestedBy: { id: ID, email: 'owner@example.test', displayName: null },
+      requiredApprovals: 0,
+      approvals: 0,
+      keyChange: { provider: 'VAULT_TRANSIT', settings: { keyName: 'envvault' } },
+      executeAfter: '2026-01-02T00:00:00.000Z',
+      decisions: [],
+      appliedBy: null,
+      outcome: null,
+      expiresAt: '2026-01-08T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      submittedAt: '2026-01-01T00:00:00.000Z',
+      appliedAt: null,
+      closedAt: null,
+      viewer: { isRequester: true, hasDecided: false, canReview: false, canCancel: true },
+    };
+    const { client, sent } = recording(request);
+    const created = await client.proposeWorkspaceKeyChange(ID, {
+      provider: 'VAULT_TRANSIT',
+      settings: { keyName: 'envvault', secretId: credential },
+      reason: 'Move to our own key',
+    });
+    expect(created).toMatchObject({ project: null, environment: null, requiredApprovals: 0 });
+    expect(JSON.stringify(created)).not.toContain(credential);
+    expect(sent(0)).toMatchObject({ method: 'POST' });
+    expect(sent(0).url).toMatch(new RegExp(`/workspaces/${ID}/change-requests$`));
+    expect(sent(0).body).toContain(credential);
+
+    const stamp = { revision: 1, proposalDigest: 'a'.repeat(64) };
+    await client.workspaceChangeRequest(ID, OTHER);
+    await client.approveWorkspaceChangeRequest(ID, OTHER, stamp);
+    await client.rejectWorkspaceChangeRequest(ID, OTHER, stamp);
+    await client.cancelWorkspaceChangeRequest(ID, OTHER);
+    expect([1, 2, 3, 4].map((i) => sent(i).url.split('/change-requests/')[1])).toEqual([
+      OTHER,
+      `${OTHER}/approve`,
+      `${OTHER}/reject`,
+      `${OTHER}/cancel`,
+    ]);
+    expect(sent(4).body).toBeUndefined();
+  });
+
+  it('addresses the workspace encryption routes and gets a category back from a check', async () => {
+    const credential = 'synthetic-vault-secret-id-90f3';
+    const { client, sent } = recording({ ok: false, reason: 'ACCESS_DENIED', message: 'Refused.' });
+    const result = await client.checkKeyProvider(ID, {
+      provider: 'VAULT_TRANSIT',
+      settings: {
+        address: 'https://vault.customer.example.test',
+        keyName: 'k',
+        secretId: credential,
+      },
+    });
+    expect(result).toEqual({ ok: false, reason: 'ACCESS_DENIED', message: 'Refused.' });
+    expect(sent(0).url).toMatch(new RegExp(`/workspaces/${ID}/encryption/check$`));
+    expect(sent(0).body).toContain(credential);
+
+    const rotated = recording({ activeKeyVersion: 2, rewrapped: 3, remaining: 0 });
+    expect(await rotated.client.rotateWorkspaceKey(ID)).toEqual({
+      activeKeyVersion: 2,
+      rewrapped: 3,
+      remaining: 0,
+    });
+    expect(rotated.sent(0)).toMatchObject({ method: 'POST' });
+    expect(rotated.sent(0).url).toMatch(/\/encryption\/rotate$/);
+
+    const providers = recording({ items: [] });
+    await providers.client.workspaceKeyProviders(ID);
+    expect(providers.sent(0).url).toMatch(/\/encryption\/providers$/);
+  });
+
+  it('lists workspace key change requests with paging', async () => {
+    const { client, sent } = recording(page);
+    await client.workspaceChangeRequests(ID, { page: 2, pageSize: 10 });
+    expect(sent(0).url).toContain(`/workspaces/${ID}/change-requests?page=2&pageSize=10`);
+  });
+
+  it('addresses the lifecycle, rotation and security lists', async () => {
+    const { client, sent } = recording(page);
+    await client.lifecycle(ID, { status: 'EXPIRING_SOON', managedOnly: 'false' });
+    await client.environmentLifecycle(ID, ID, OTHER);
+    await client.rotations(ID, ID, OTHER, { status: 'FAILED' });
+    await client.secretRotations(ID, ID, OTHER, ID);
+    await client.securityAlerts(ID, { severity: 'HIGH', assignedToMe: 'true' });
+    expect(sent(0).url).toContain(
+      `/workspaces/${ID}/lifecycle?status=EXPIRING_SOON&managedOnly=false`,
+    );
+    expect(sent(1).url).toMatch(new RegExp(`/environments/${OTHER}/lifecycle$`));
+    expect(sent(2).url).toContain(`/environments/${OTHER}/rotations?status=FAILED`);
+    expect(sent(3).url).toMatch(new RegExp(`/secrets/${ID}/rotations$`));
+    expect(sent(4).url).toContain(`/workspaces/${ID}/security/alerts?severity=HIGH`);
+  });
+
+  it('sends a manual replacement inward and gets no value back', async () => {
+    const rotation = {
+      id: ID,
+      secret: { id: ID, key: 'API_KEY' },
+      environment: { id: OTHER, name: 'Development', isProtected: false },
+      project: { id: ID, name: 'Backend' },
+      status: 'QUEUED',
+      step: 'AUTHORIZE',
+      trigger: 'MANUAL',
+      mode: 'MANUAL',
+      provider: null,
+      reason: null,
+      requestedBy: null,
+      changeRequestId: null,
+      retryOfId: null,
+      attempt: 0,
+      maxAttempts: 5,
+      previousVersion: 1,
+      newVersion: null,
+      validation: null,
+      external: {
+        created: false,
+        activated: false,
+        previousRevoked: false,
+        replacementRevoked: false,
+        uncertainStep: null,
+      },
+      targets: [],
+      errorCode: null,
+      errorMessage: null,
+      scheduledAt: '2026-01-01T00:00:00.000Z',
+      waitingFor: null,
+      startedAt: null,
+      finishedAt: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      can: { cancel: true, retry: false },
+    };
+    const { client, sent } = recording(rotation);
+    const created = await client.requestRotation(ID, ID, OTHER, ID, {
+      value: 'synthetic-sdk-replacement',
+    });
+    await client.retryRotation(ID, ID, OTHER, ID, { acknowledgeExternalState: true });
+    expect(sent(0)).toMatchObject({ method: 'POST' });
+    expect(sent(0).url).toMatch(new RegExp(`/secrets/${ID}/rotations$`));
+    expect(sent(0).body).toContain('synthetic-sdk-replacement');
+    expect(JSON.stringify(created)).not.toContain('synthetic-sdk-replacement');
+    expect(sent(1).url).toMatch(new RegExp(`/rotations/${ID}/retry$`));
+    expect(sent(1).body).toBe('{"acknowledgeExternalState":true}');
+  });
+
+  it('updates alerts and detection rules with the right verbs', async () => {
+    const { client, sent } = recording({ items: [] });
+    await client.updateDetectionRule(ID, 'access.repeated_denials', {
+      enabled: true,
+      threshold: 20,
+      windowMinutes: 15,
+      severity: 'MEDIUM',
+    });
+    await client.detectionRules(ID);
+    expect(sent(0)).toMatchObject({ method: 'PUT' });
+    expect(sent(0).url).toMatch(/\/security\/rules\/access\.repeated_denials$/);
+    expect(sent(1).url).toMatch(/\/security\/rules$/);
+    await expect(client.updateSecurityAlert(ID, ID, { status: 'RESOLVED' })).rejects.toBeDefined();
+  });
+});

@@ -272,6 +272,32 @@ function emptyToNull(value: string | null | undefined): string | null | undefine
 export class SecretRepository {
   constructor(private readonly db: DbClient) {}
 
+  /**
+   * Names of live variables in the given environments that contain the text.
+   * Selects the id, the name and the environment and nothing else: this is
+   * what a search across a workspace may see.
+   */
+  async searchNames(
+    workspaceId: string,
+    environmentIds: readonly string[],
+    text: string,
+    take: number,
+  ): Promise<{ id: string; key: string; environmentId: string }[]> {
+    if (environmentIds.length === 0) return [];
+    return this.db.secret.findMany({
+      where: {
+        workspaceId,
+        environmentId: { in: [...environmentIds] },
+        deletedAt: null,
+        // Prisma passes % and _ through to LIKE; a search for A_B must not match AXB.
+        key: { contains: text.replace(/[\\%_]/g, (c) => `\\${c}`), mode: 'insensitive' },
+      },
+      select: { id: true, key: true, environmentId: true },
+      orderBy: [{ key: 'asc' }, { id: 'asc' }],
+      take,
+    });
+  }
+
   async list(
     scope: EnvironmentScope,
     query: SecretListQuery,
@@ -642,5 +668,375 @@ export class EncryptionKeyRepository {
       },
       select: { id: true },
     });
+  }
+}
+
+/** Provider id of a workspace key row. Its wrapping names the root provider that holds it. */
+export const WORKSPACE_KEY_PROVIDER = 'kek';
+
+/** One version of a workspace's key, as stored: wrapped by a root provider. */
+export interface WorkspaceKeyRecord {
+  workspaceId: string;
+  /** The row id, which is also what envelopes name as their key id. */
+  keyId: string;
+  keyVersion: number;
+  wrappedKey: Uint8Array;
+  rootProvider: string;
+  rootKeyRef: string;
+  rootKeyVersion: number;
+}
+
+const workspaceKeySelect = {
+  id: true,
+  workspaceId: true,
+  keyVersion: true,
+  wrappedKey: true,
+  rootProvider: true,
+  rootKeyRef: true,
+  rootKeyVersion: true,
+} as const;
+
+type WorkspaceKeyRow = {
+  [K in keyof typeof workspaceKeySelect]: K extends 'id' | 'workspaceId'
+    ? string
+    : K extends 'wrappedKey'
+      ? Uint8Array | null
+      : K extends 'keyVersion' | 'rootKeyVersion'
+        ? number | null
+        : string | null;
+};
+
+function toWorkspaceKey(row: WorkspaceKeyRow | null): WorkspaceKeyRecord | null {
+  if (!row) return null;
+  if (
+    row.keyVersion === null ||
+    row.wrappedKey === null ||
+    row.rootProvider === null ||
+    row.rootKeyRef === null ||
+    row.rootKeyVersion === null
+  ) {
+    return null;
+  }
+  return {
+    workspaceId: row.workspaceId,
+    keyId: row.id,
+    keyVersion: row.keyVersion,
+    wrappedKey: row.wrappedKey,
+    rootProvider: row.rootProvider,
+    rootKeyRef: row.rootKeyRef,
+    rootKeyVersion: row.rootKeyVersion,
+  };
+}
+
+/** Wrapped workspace keys. No method here ever sees a key in clear. */
+export class WorkspaceKeyRepository {
+  constructor(private readonly db: DbClient) {}
+
+  /** The newest version that is not retired: the one that wraps new data keys. */
+  async active(workspaceId: string): Promise<WorkspaceKeyRecord | null> {
+    return toWorkspaceKey(
+      await this.db.encryptionKey.findFirst({
+        where: { workspaceId, kmsProvider: WORKSPACE_KEY_PROVIDER, status: { not: 'RETIRED' } },
+        orderBy: { keyVersion: 'desc' },
+        select: workspaceKeySelect,
+      }),
+    );
+  }
+
+  /** Null for another workspace's key, however well formed the id. */
+  async find(reference: {
+    workspaceId: string;
+    keyId: string;
+    keyVersion: number;
+  }): Promise<WorkspaceKeyRecord | null> {
+    return toWorkspaceKey(
+      await this.db.encryptionKey.findFirst({
+        where: {
+          id: reference.keyId,
+          workspaceId: reference.workspaceId,
+          keyVersion: reference.keyVersion,
+          kmsProvider: WORKSPACE_KEY_PROVIDER,
+          status: { not: 'RETIRED' },
+        },
+        select: workspaceKeySelect,
+      }),
+    );
+  }
+
+  /**
+   * Stores `key` as the workspace's active key if its newest version is still
+   * `replaces` (null: it has none), and returns the key that is active after
+   * the call. Run in a transaction: the advisory lock it takes is the one
+   * `EncryptionKeyRepository.ensureActive` uses, so the two never interleave.
+   */
+  async activate(key: WorkspaceKeyRecord, replaces: number | null): Promise<WorkspaceKeyRecord> {
+    await this.db.$queryRaw`
+      SELECT 1 AS "locked" FROM (
+        SELECT pg_advisory_xact_lock(hashtextextended(${`encryption-keys:${key.workspaceId}`}, 0))
+      ) AS "lock"`;
+    const current = await this.active(key.workspaceId);
+    if ((current?.keyVersion ?? null) !== replaces) {
+      if (!current) throw new Error('No workspace key to replace');
+      return current;
+    }
+    await this.db.encryptionKey.updateMany({
+      where: { workspaceId: key.workspaceId, status: 'ACTIVE' },
+      data: { status: 'DECRYPT_ONLY' },
+    });
+    const latest = await this.db.encryptionKey.aggregate({
+      where: { workspaceId: key.workspaceId },
+      _max: { version: true },
+    });
+    await this.db.encryptionKey.create({
+      data: {
+        id: key.keyId,
+        workspaceId: key.workspaceId,
+        version: (latest._max.version ?? 0) + 1,
+        kmsProvider: WORKSPACE_KEY_PROVIDER,
+        kmsKeyRef: key.keyId,
+        status: 'ACTIVE',
+        keyVersion: key.keyVersion,
+        wrappedKey: Buffer.from(key.wrappedKey),
+        rootProvider: key.rootProvider,
+        rootKeyRef: key.rootKeyRef,
+        rootKeyVersion: key.rootKeyVersion,
+        verifiedAt: new Date(),
+      },
+    });
+    return key;
+  }
+
+  /** Every version of a workspace's key that is not retired, oldest first. */
+  async versions(workspaceId: string): Promise<WorkspaceKeyRecord[]> {
+    const rows = await this.db.encryptionKey.findMany({
+      where: { workspaceId, kmsProvider: WORKSPACE_KEY_PROVIDER, status: { not: 'RETIRED' } },
+      orderBy: { keyVersion: 'asc' },
+      select: workspaceKeySelect,
+    });
+    return rows.flatMap((row) => toWorkspaceKey(row) ?? []);
+  }
+
+  /**
+   * Replaces the wrapping of one key version by one made under another root,
+   * keeping the old one beside it until the move is verified. Conditional on
+   * the wrapping that was read: false when it changed meanwhile.
+   */
+  async moveWrapping(
+    key: WorkspaceKeyRecord,
+    next: Pick<WorkspaceKeyRecord, 'wrappedKey' | 'rootProvider' | 'rootKeyRef' | 'rootKeyVersion'>,
+    now = new Date(),
+  ): Promise<boolean> {
+    const result = await this.db.encryptionKey.updateMany({
+      where: {
+        id: key.keyId,
+        workspaceId: key.workspaceId,
+        kmsProvider: WORKSPACE_KEY_PROVIDER,
+        wrappedKey: { equals: new Uint8Array(key.wrappedKey) },
+      },
+      data: {
+        previousWrappedKey: new Uint8Array(key.wrappedKey),
+        previousRootProvider: key.rootProvider,
+        previousRootKeyRef: key.rootKeyRef,
+        previousRootKeyVersion: key.rootKeyVersion,
+        wrappedKey: new Uint8Array(next.wrappedKey),
+        rootProvider: next.rootProvider,
+        rootKeyRef: next.rootKeyRef,
+        rootKeyVersion: next.rootKeyVersion,
+        verifiedAt: now,
+      },
+    });
+    return result.count === 1;
+  }
+
+  /** Removes the wrappings kept from the root a workspace moved away from. */
+  async dropPreviousWrappings(workspaceId: string): Promise<number> {
+    const result = await this.db.encryptionKey.updateMany({
+      where: {
+        workspaceId,
+        kmsProvider: WORKSPACE_KEY_PROVIDER,
+        previousWrappedKey: { not: null },
+      },
+      data: {
+        previousWrappedKey: null,
+        previousRootProvider: null,
+        previousRootKeyRef: null,
+        previousRootKeyVersion: null,
+      },
+    });
+    return result.count;
+  }
+}
+
+export const WORKSPACE_KEY_PROVIDERS = ['PLATFORM', 'VAULT_TRANSIT'] as const;
+export type WorkspaceKeyProviderKind = (typeof WORKSPACE_KEY_PROVIDERS)[number];
+
+/** The sealed credential for a customer's key provider. Never in clear. */
+export interface WorkspaceKeyCredentialRecord {
+  id: string;
+  workspaceId: string;
+  changeRequestId: string;
+  ciphertext: Uint8Array;
+  iv: Uint8Array;
+  authTag: Uint8Array;
+  wrappedKey: Uint8Array;
+  rootProvider: string;
+  rootKeyRef: string;
+  rootKeyVersion: number;
+}
+
+export interface WorkspaceKeyConfigRecord {
+  workspaceId: string;
+  provider: WorkspaceKeyProviderKind;
+  /** What a person may read back. Never a credential. */
+  settings: Record<string, string | number | boolean | null>;
+  credentialId: string | null;
+  status: string;
+  lastCheckedAt: Date | null;
+  lastErrorCode: string | null;
+  previousWrappingExpiresAt: Date | null;
+  changeRequestId: string | null;
+  updatedAt: Date;
+}
+
+/** Which key provider holds the root of a workspace's keys, and the credential to reach it. */
+export class WorkspaceKeyConfigRepository {
+  constructor(private readonly db: DbClient) {}
+
+  /** Null for a workspace on the platform's key that never had another. */
+  async get(workspaceId: string): Promise<WorkspaceKeyConfigRecord | null> {
+    const row = await this.db.workspaceKeyConfig.findUnique({ where: { workspaceId } });
+    if (!row) return null;
+    return {
+      workspaceId: row.workspaceId,
+      provider: row.provider === 'VAULT_TRANSIT' ? 'VAULT_TRANSIT' : 'PLATFORM',
+      settings: row.settings as WorkspaceKeyConfigRecord['settings'],
+      credentialId: row.credentialId,
+      status: row.status,
+      lastCheckedAt: row.lastCheckedAt,
+      lastErrorCode: row.lastErrorCode,
+      previousWrappingExpiresAt: row.previousWrappingExpiresAt,
+      changeRequestId: row.changeRequestId,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  /** Workspaces on a customer's key provider. */
+  async onCustomerKeys(): Promise<string[]> {
+    const rows = await this.db.workspaceKeyConfig.findMany({
+      where: { provider: { not: 'PLATFORM' } },
+      select: { workspaceId: true },
+    });
+    return rows.map((r) => r.workspaceId);
+  }
+
+  async put(input: {
+    workspaceId: string;
+    provider: WorkspaceKeyProviderKind;
+    settings: Record<string, string | number | boolean | null>;
+    credentialId: string | null;
+    changeRequestId: string;
+    previousWrappingExpiresAt: Date | null;
+    now: Date;
+  }): Promise<void> {
+    const data = {
+      provider: input.provider,
+      settings: input.settings,
+      credentialId: input.credentialId,
+      status: 'ACTIVE',
+      lastCheckedAt: input.now,
+      lastErrorCode: null,
+      previousWrappingExpiresAt: input.previousWrappingExpiresAt,
+      changeRequestId: input.changeRequestId,
+    };
+    await this.db.workspaceKeyConfig.upsert({
+      where: { workspaceId: input.workspaceId },
+      create: { workspaceId: input.workspaceId, ...data },
+      update: data,
+    });
+  }
+
+  /** What the last use of the provider found. Never the provider's own words. */
+  async recordStatus(
+    workspaceId: string,
+    status: 'ACTIVE' | 'UNREACHABLE' | 'DENIED',
+    errorCode: string | null,
+    now: Date,
+  ): Promise<void> {
+    await this.db.workspaceKeyConfig.updateMany({
+      where: { workspaceId },
+      data: { status, lastErrorCode: errorCode, lastCheckedAt: now },
+    });
+  }
+
+  /** Configurations whose old wrappings are due for removal. */
+  async previousWrappingsDue(now: Date, limit: number): Promise<string[]> {
+    const rows = await this.db.workspaceKeyConfig.findMany({
+      where: { previousWrappingExpiresAt: { lte: now } },
+      select: { workspaceId: true },
+      take: limit,
+    });
+    return rows.map((r) => r.workspaceId);
+  }
+
+  async clearPreviousWrappingExpiry(workspaceId: string): Promise<void> {
+    await this.db.workspaceKeyConfig.updateMany({
+      where: { workspaceId },
+      data: { previousWrappingExpiresAt: null },
+    });
+  }
+
+  async addCredential(credential: WorkspaceKeyCredentialRecord): Promise<void> {
+    await this.db.workspaceKeyCredential.create({
+      data: {
+        ...credential,
+        ciphertext: new Uint8Array(credential.ciphertext),
+        iv: new Uint8Array(credential.iv),
+        authTag: new Uint8Array(credential.authTag),
+        wrappedKey: new Uint8Array(credential.wrappedKey),
+      },
+    });
+  }
+
+  private credentialBy(where: { id: string } | { changeRequestId: string }) {
+    return this.db.workspaceKeyCredential.findFirst({
+      where,
+      select: {
+        id: true,
+        workspaceId: true,
+        changeRequestId: true,
+        ciphertext: true,
+        iv: true,
+        authTag: true,
+        wrappedKey: true,
+        rootProvider: true,
+        rootKeyRef: true,
+        rootKeyVersion: true,
+      },
+    });
+  }
+
+  credential(workspaceId: string, id: string): Promise<WorkspaceKeyCredentialRecord | null> {
+    return this.credentialBy({ id }).then((row) => (row?.workspaceId === workspaceId ? row : null));
+  }
+
+  credentialOfRequest(
+    workspaceId: string,
+    changeRequestId: string,
+  ): Promise<WorkspaceKeyCredentialRecord | null> {
+    return this.credentialBy({ changeRequestId }).then((row) =>
+      row?.workspaceId === workspaceId ? row : null,
+    );
+  }
+
+  /** Removes credentials of a workspace that its configuration does not use. */
+  async deleteUnusedCredentials(workspaceId: string, changeRequestId?: string): Promise<number> {
+    const result = await this.db.workspaceKeyCredential.deleteMany({
+      where: {
+        workspaceId,
+        config: null,
+        ...(changeRequestId === undefined ? {} : { changeRequestId }),
+      },
+    });
+    return result.count;
   }
 }

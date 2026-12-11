@@ -9,6 +9,10 @@ Object.assign(API_ERROR_MESSAGES, {
   SECRET_VALUE_REQUIRED: 'Enter a value of the new type when changing to it.',
   ENCRYPTION_UNAVAILABLE:
     'Encryption keys are unavailable, so values cannot be stored or read right now. Contact an administrator.',
+  KEY_PROVIDER_UNAVAILABLE:
+    'The key provider is not answering, so values cannot be stored or read right now. Try again in a few minutes.',
+  KEY_ACCESS_DENIED:
+    'The key provider refused access to this workspace key, so its values cannot be stored or read. Contact a workspace owner.',
   SECRET_INTEGRITY_ERROR:
     'The stored value failed an integrity check and was not shown. Contact an administrator.',
   AUDIT_UNAVAILABLE: 'The value was not shown because the access could not be recorded. Try again.',

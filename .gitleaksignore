@@ -1,0 +1,8 @@
+# Findings that were read and are not secrets. One fingerprint per line, as
+# gitleaks prints it. Each of these is a made up fixture in a test file whose
+# value starts with "synthetic-". A fingerprint names one line of one commit,
+# so nothing else is excused and every rule stays on.
+6faee55cbd8a1ff34a255ede7a707f225240328a:packages/sdk/src/sdk-features.test.ts:generic-api-key:635
+a754717a1a094c1f47c0aac46f1dc118f1c5b0c7:apps/api/test/workspace-requests.int-spec.ts:generic-api-key:24
+758a36b5a8c8d28c858ff34fe7d5e35a0cd91241:packages/crypto/src/kek/provider-credential.test.ts:generic-api-key:11
+a754717a1a094c1f47c0aac46f1dc118f1c5b0c7:packages/sdk/src/sdk-features.test.ts:generic-api-key:580

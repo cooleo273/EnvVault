@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { StatusBadge } from '@/components/feedback/status-badge';
 import { getWorkspace } from '@/lib/workspaces/server';
 
 export const metadata: Metadata = { title: 'Workspace' };
@@ -47,13 +46,7 @@ export default async function WorkspaceOverviewPage({
               {workspace.memberCount}
             </Link>,
           ],
-          [
-            'Projects',
-            <span key="p" className="flex items-center gap-2">
-              {workspace.projectCount}
-              <StatusBadge tone="neutral" label="Preview" dot={false} />
-            </span>,
-          ],
+          ['Projects', workspace.projectCount],
           ['Type', workspace.type === 'PERSONAL' ? 'Personal' : 'Team'],
           ['Created', dateFormat.format(new Date(workspace.createdAt))],
         ].map(([label, value], index) => (
@@ -74,7 +67,7 @@ export default async function WorkspaceOverviewPage({
             {workspace.role.name === 'Admin' || workspace.role.name === 'Owner' ? 'an' : 'a'}{' '}
             <strong className="font-medium">{workspace.role.name}</strong> of this workspace.
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Workspace roles never grant access to secret values. Project and environment access is
             granted separately once projects are available.
           </p>

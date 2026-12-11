@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { COLOR_CLASSES } from './visual';
+import { colorOf } from './visual';
 
 /**
  * EnvironmentSelector: switch between a project's environments, keeping the
@@ -32,15 +32,15 @@ export function EnvironmentSelector({
   suffix?: string;
 }) {
   const current = environments.find((e) => e.id === currentId);
-  const dot = (color: string) =>
-    (COLOR_CLASSES as Partial<Record<string, { dot: string }>>)[color]?.dot ?? 'bg-slate-500';
+  const dot = (color: string) => colorOf(color).dot;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
           size="sm"
-          aria-label={`Switch environment (current: ${current?.name ?? 'none'})`}
+          // Starts with the visible text, so speaking what is on screen activates it.
+          aria-label={`${current?.name ?? 'Environment'}, switch environment`}
         >
           <span
             aria-hidden="true"
@@ -64,7 +64,7 @@ export function EnvironmentSelector({
               />
               <span className="truncate">{env.name}</span>
               {env.isProtected ? (
-                <ShieldCheck aria-label="protected" className="size-3.5 text-muted-foreground" />
+                <ShieldCheck aria-label="protected" className="size-3.5 text-protected" />
               ) : null}
               {env.id === currentId ? (
                 <Check aria-hidden="true" className="ml-auto size-3.5" />

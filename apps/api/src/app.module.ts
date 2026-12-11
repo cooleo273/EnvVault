@@ -27,7 +27,12 @@ import { IntelligenceModule } from './intelligence/intelligence.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { CliAuthModule } from './cli-auth/cli-auth.module.js';
+import { CollaborationModule } from './collaboration/collaboration.module.js';
+import { KeysModule } from './keys/keys.module.js';
+import { LifecycleModule } from './lifecycle/lifecycle.module.js';
+import { SearchModule } from './search/search.module.js';
 import { IntegrationsModule } from './integrations/integrations.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { MachineModule } from './machine/machine.module.js';
 import { DeprecationInterceptor } from './common/deprecation.js';
 import { SecretsModule } from './secrets/secrets.module.js';
@@ -90,6 +95,11 @@ export class AppModule {
         CliAuthModule,
         MachineModule,
         IntegrationsModule,
+        CollaborationModule,
+        KeysModule,
+        LifecycleModule,
+        SearchModule,
+        NotificationsModule,
       ],
       providers: [
         // Global guards run in this order: address limit, authenticate, user limit, authorize.

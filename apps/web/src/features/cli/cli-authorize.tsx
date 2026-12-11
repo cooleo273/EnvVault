@@ -80,7 +80,7 @@ export function CliAuthorize({ request }: { request: CliDeviceRequest }) {
         <dt className="text-muted-foreground">Requested</dt>
         <dd>{timeFormat.format(new Date(request.requestedAt))}</dd>
       </dl>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         The computer name and system are reported by the CLI and are not verified. The CLI gets
         access to what you can read, for up to 90 days, until you sign it out here or in Security
         settings.

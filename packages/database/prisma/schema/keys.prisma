@@ -1,0 +1,47 @@
+/// The credential EnvVault uses to reach a customer's own key provider, sealed
+/// under the platform root. Never in clear, in any column.
+model WorkspaceKeyCredential {
+  id              String   @id @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  /// The change request that proposed it. Not a relation: the credential is stored first.
+  changeRequestId String   @unique @map("change_request_id") @db.Uuid
+  ciphertext      Bytes
+  iv              Bytes
+  authTag         Bytes    @map("auth_tag")
+  wrappedKey      Bytes    @map("wrapped_key")
+  rootProvider    String   @map("root_provider") @db.VarChar(32)
+  rootKeyRef      String   @map("root_key_ref") @db.VarChar(2048)
+  rootKeyVersion  Int      @map("root_key_version")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  config    WorkspaceKeyConfig?
+
+  @@index([workspaceId])
+  @@map("workspace_key_credentials")
+}
+
+/// Which key provider holds the root of a workspace's keys. A workspace without
+/// a row is on the platform's key.
+model WorkspaceKeyConfig {
+  workspaceId               String    @id @map("workspace_id") @db.Uuid
+  /// PLATFORM or VAULT_TRANSIT.
+  provider                  String    @db.VarChar(32)
+  /// What a person may read back: an address, a mount, a key name. Never a credential.
+  settings                  Json      @default("{}") @db.JsonB
+  credentialId              String?   @unique @map("credential_id") @db.Uuid
+  /// ACTIVE, UNREACHABLE or DENIED, from the last use.
+  status                    String    @default("ACTIVE") @db.VarChar(32)
+  lastCheckedAt             DateTime? @map("last_checked_at") @db.Timestamptz(3)
+  lastErrorCode             String?   @map("last_error_code") @db.VarChar(64)
+  /// Set when the workspace moved to this root: the old wrappings are removed after it.
+  previousWrappingExpiresAt DateTime? @map("previous_wrapping_expires_at") @db.Timestamptz(3)
+  changeRequestId           String?   @map("change_request_id") @db.Uuid
+  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace  Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  credential WorkspaceKeyCredential? @relation(fields: [credentialId], references: [id], onDelete: Restrict)
+
+  @@map("workspace_key_configs")
+}

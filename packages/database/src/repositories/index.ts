@@ -3,7 +3,25 @@ import { CliAuthRepository } from './cli-auth.repository.js';
 import { MachineIdentityRepository } from './machine-identity.repository.js';
 import { OidcTrustRepository } from './oidc-trust.repository.js';
 import { IntegrationRepository } from './integration.repository.js';
+import {
+  AutomationRuleRepository,
+  IntegrationApprovalRepository,
+} from './automation.repository.js';
+import { NotificationRepository } from './notification.repository.js';
+import { SyncJobRepository } from './sync-job.repository.js';
+import {
+  ApprovalInboxRepository,
+  ChangeRequestCommentRepository,
+  ChangeRequestRepository,
+  SecretShareRepository,
+  TemporaryAccessRepository,
+} from './collaboration.repository.js';
 import { IdempotencyRepository } from './idempotency.repository.js';
+import {
+  LifecycleRepository,
+  RotationRepository,
+  SecurityAlertRepository,
+} from './lifecycle.repository.js';
 import { MaintenanceJobRepository, RetentionRepository } from './retention.repository.js';
 import { KeyMaintenanceRepository } from './key-maintenance.repository.js';
 import type { DbClient } from '../client.js';
@@ -21,7 +39,13 @@ import { TemplateRepository } from './template.repository.js';
 import { RoleRepository } from './role.repository.js';
 import { SnapshotRepository, ValidationRuleRepository } from './intelligence.repository.js';
 import { SecretBulkRepository } from './secret-bulk.repository.js';
-import { EncryptionKeyRepository, SecretRepository } from './secret.repository.js';
+import { KeyMigrationRepository } from './key-migration.repository.js';
+import {
+  EncryptionKeyRepository,
+  SecretRepository,
+  WorkspaceKeyConfigRepository,
+  WorkspaceKeyRepository,
+} from './secret.repository.js';
 import { UserRepository } from './user.repository.js';
 import { WorkspaceRepository } from './workspace.repository.js';
 
@@ -47,8 +71,46 @@ export {
   type ManagedVariableRecord,
   type MappingRecord,
   type StoredCredential,
-  type SyncJobRecord,
 } from './integration.repository.js';
+export {
+  SyncJobRepository,
+  type JobOutcome,
+  type NewSyncJob,
+  type SyncJobDetail,
+  type SyncJobFilter,
+} from './sync-job.repository.js';
+export {
+  AutomationRuleRepository,
+  IntegrationApprovalRepository,
+  type AutomationRuleRecord,
+  type IntegrationApprovalRecord,
+  type NewIntegrationApproval,
+  type RuleFields,
+} from './automation.repository.js';
+export { NotificationRepository, type NewNotification } from './notification.repository.js';
+export {
+  ApprovalInboxRepository,
+  ChangeRequestCommentRepository,
+  ChangeRequestRepository,
+  WORKSPACE_REQUEST_KIND,
+  type AnyChangeRequestRecord,
+  type WorkspaceChangeRequestRecord,
+  SecretShareRepository,
+  TemporaryAccessRepository,
+  type ChangeRequestCommentRecord,
+  type ChangeRequestItemRecord,
+  type ChangeRequestListFilter,
+  type ChangeRequestRecord,
+  type ChangeRequestViewFilter,
+  type InboxIntegrationApproval,
+  type NewChangeRequest,
+  type NewChangeRequestItem,
+  type ProposedEnvelope,
+  type SecretShareRecord,
+  type StoredChangeRequestItem,
+  type TemporaryAccessGrantRecord,
+  type TemporaryAccessListFilter,
+} from './collaboration.repository.js';
 export {
   OidcTrustRepository,
   type NewOidcBinding,
@@ -90,6 +152,7 @@ export {
   AccessRepository,
   type EnvironmentAccessContext,
   type ProjectAccessContext,
+  type WorkspaceAccess,
 } from './access.repository.js';
 export { AccessPolicyRepository, type EnvironmentGrantRecord } from './access-policy.repository.js';
 export {
@@ -114,6 +177,14 @@ export {
   type SecretSort,
   type SecretVersionRecord,
   type StoredSecretVersion,
+  WORKSPACE_KEY_PROVIDER,
+  WORKSPACE_KEY_PROVIDERS,
+  WorkspaceKeyConfigRepository,
+  WorkspaceKeyRepository,
+  type WorkspaceKeyConfigRecord,
+  type WorkspaceKeyCredentialRecord,
+  type WorkspaceKeyProviderKind,
+  type WorkspaceKeyRecord,
 } from './secret.repository.js';
 export {
   SecretBulkRepository,
@@ -191,8 +262,35 @@ export {
   type NewCliSession,
 } from './cli-auth.repository.js';
 
+export {
+  LifecycleRepository,
+  RotationRepository,
+  SecurityAlertRepository,
+  type AuditGroup,
+  type DetectionRuleRecord,
+  type LifecycleCounts,
+  type LifecycleDefaultsRecord,
+  type LifecycleFilter,
+  type LifecyclePolicyData,
+  type LifecyclePolicyRecord,
+  type LifecycleRow,
+  type NewRotation,
+  type NewSecurityAlert,
+  type RotationAttemptRecord,
+  type RotationCheckpoint,
+  type RotationOutcome,
+  type RotationRecord,
+  type ScheduledPolicy,
+  type SecurityAlertFilter,
+  type SecurityAlertRecord,
+  type StagedReplacement,
+} from './lifecycle.repository.js';
+
 export function createRepositories(db: DbClient) {
   return {
+    lifecycle: new LifecycleRepository(db),
+    rotations: new RotationRepository(db),
+    securityAlerts: new SecurityAlertRepository(db),
     access: new AccessRepository(db),
     accessPolicies: new AccessPolicyRepository(db),
     activity: new ActivityRepository(db),
@@ -204,6 +302,15 @@ export function createRepositories(db: DbClient) {
     machineIdentities: new MachineIdentityRepository(db),
     oidcTrust: new OidcTrustRepository(db),
     integrations: new IntegrationRepository(db),
+    syncJobs: new SyncJobRepository(db),
+    automationRules: new AutomationRuleRepository(db),
+    integrationApprovals: new IntegrationApprovalRepository(db),
+    notifications: new NotificationRepository(db),
+    changeRequests: new ChangeRequestRepository(db),
+    changeRequestComments: new ChangeRequestCommentRepository(db),
+    temporaryAccess: new TemporaryAccessRepository(db),
+    secretShares: new SecretShareRepository(db),
+    approvalInbox: new ApprovalInboxRepository(db),
     memberships: new MembershipRepository(db),
     projects: new ProjectRepository(db),
     projectMembers: new ProjectMemberRepository(db),
@@ -212,6 +319,9 @@ export function createRepositories(db: DbClient) {
     environments: new EnvironmentRepository(db),
     idempotency: new IdempotencyRepository(db),
     encryptionKeys: new EncryptionKeyRepository(db),
+    workspaceKeys: new WorkspaceKeyRepository(db),
+    keyMigration: new KeyMigrationRepository(db),
+    workspaceKeyConfigs: new WorkspaceKeyConfigRepository(db),
     keyMaintenance: new KeyMaintenanceRepository(db),
     maintenanceJobs: new MaintenanceJobRepository(db),
     retention: new RetentionRepository(db),
@@ -225,3 +335,10 @@ export function createRepositories(db: DbClient) {
 }
 
 export type Repositories = ReturnType<typeof createRepositories>;
+export {
+  ENVELOPE_KINDS,
+  KeyMigrationRepository,
+  type EnvelopeCount,
+  type EnvelopeKind,
+  type MigratableEnvelope,
+} from './key-migration.repository.js';

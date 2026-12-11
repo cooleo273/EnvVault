@@ -10,3 +10,9 @@ export * from './catalog/provisioning.js';
 export { Prisma } from './generated/prisma/client.js';
 export type * from './generated/prisma/models.js';
 export * from './generated/prisma/enums.js';
+export {
+  checkDatabaseHost,
+  databaseHost,
+  isLoopbackHost,
+  type DatabaseHostCheck,
+} from './database-host.js';

@@ -21,6 +21,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../src/config/env.js';
 import { OpsContext, OpsError } from '../src/ops/context.js';
 import { keyringVerifyBackup } from '../src/ops/keyring-ops.js';
+import { LifecycleWorkerService } from '../src/lifecycle/lifecycle-worker.service.js';
 import { keysRetire, keysRotate, keysStatus, rewrap, verifyEnvelopes } from '../src/ops/keys.js';
 import { Harness } from './support/harness.js';
 import { client } from './support/secrets-world.js';
@@ -177,6 +178,55 @@ describe('key rotation and rewrapping', () => {
     expect(lines.join('\n')).not.toMatch(/synthetic-rotation/);
   });
 
+  it('keeps key rotation and credential rotation apart', async () => {
+    const { w, ids } = await seed();
+    const [secretId] = ids;
+    const base = `/workspaces/${w.ws}/projects/${w.project}/environments/${w.dev}`;
+    await api.ok(api.call(w.owner, 'put', `${base}/secrets/${secretId ?? ''}/lifecycle`, {}), 200);
+    const queued = await api.ok<{ id: string }>(
+      api.call(w.owner, 'post', `${base}/secrets/${secretId ?? ''}/rotations`, {
+        value: 'synthetic-rotation-replacement-44',
+      }),
+      201,
+    );
+
+    // Rotating the wrapping key touches no credential: no version, no rotation, no lifecycle date.
+    const keyring = await readKeyringFile(keyringPath);
+    await keysRotate(ops(), keyring.keyId);
+    await reloadApi();
+    await rewrap(ops(), { dryRun: false, batchSize: 10 });
+    expect(await h.db.secretVersion.count()).toBe(3);
+    expect(await h.db.credentialRotation.count()).toBe(1);
+    expect(await h.db.auditEvent.count({ where: { action: 'secret.rotated' } })).toBe(0);
+    const policy = await h.db.secretRotationPolicy.findFirstOrThrow();
+    expect(policy.lastRotatedAt).toBeNull();
+    const waiting = await h.db.credentialRotation.findUniqueOrThrow({ where: { id: queued.id } });
+    expect(waiting).toMatchObject({ status: 'QUEUED', kmsKeyVersion: '1' });
+
+    // The staged replacement still needs the old key version, so that version cannot be retired.
+    await expect(
+      keysRetire(ops(), {
+        version: 1,
+        confirm: keyring.keyId,
+        backupPath: join(directory, 'none.backup'),
+        recoveryKeyPath: join(directory, 'none.key'),
+      }),
+    ).rejects.toThrow('1 credential rotations hold a replacement encrypted with v1');
+
+    // The credential rotation then finishes under the rotated keyring.
+    const lifecycle = h.app.get(LifecycleWorkerService);
+    await lifecycle.drain();
+    await lifecycle.settled();
+    const done = await h.db.credentialRotation.findUniqueOrThrow({ where: { id: queued.id } });
+    expect(done).toMatchObject({ status: 'SUCCEEDED', ciphertext: null, kmsKeyVersion: null });
+    const revealed = await api.ok<{ value: string }>(
+      api.call(w.owner, 'post', `${w.secrets(w.dev)}/${secretId ?? ''}/reveal`),
+      200,
+    );
+    expect(revealed.value).toBe('synthetic-rotation-replacement-44');
+    expect(await h.db.encryptionKey.count()).toBe(1);
+  });
+
   it('resumes an interrupted rewrap without rewrapping anything twice', async () => {
     await seed();
     await keysRotate(ops(), (await readKeyringFile(keyringPath)).keyId);
@@ -280,6 +330,29 @@ describe('retiring key versions', () => {
     await expect(retire(full, keyring.keyId)).rejects.toThrow('still use v1');
 
     await rewrap(ops(), { dryRun: false, batchSize: 10 });
+
+    // A stored Vercel token: rewrap leaves it alone, so it must block retirement.
+    const key = await h.db.encryptionKey.findFirstOrThrow();
+    const project = await h.db.project.findFirstOrThrow();
+    const token = await h.db.integrationConnection.create({
+      data: {
+        workspaceId: key.workspaceId,
+        projectId: project.id,
+        provider: 'VERCEL',
+        name: 'Token on v1',
+        credentialCiphertext: new Uint8Array(40),
+        credentialIv: new Uint8Array(12),
+        credentialAuthTag: new Uint8Array(16),
+        credentialEncryptedDataKey: new Uint8Array(61),
+        credentialAlgorithm: 'AES_256_GCM',
+        credentialEnvelopeVersion: 1,
+        credentialKmsKeyVersion: 1,
+        encryptionKeyId: key.id,
+      },
+    });
+    await expect(retire(full, keyring.keyId)).rejects.toThrow('1 integration tokens still use v1');
+    await h.db.integrationConnection.delete({ where: { id: token.id } });
+
     await expect(retire(onlyNew, keyring.keyId)).rejects.toThrow('does not hold v1');
     await expect(retire(full)).rejects.toThrow('--confirm');
     expect(await retire(full, keyring.keyId)).toBe(0);

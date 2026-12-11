@@ -23,6 +23,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, Textarea } from '@/components/ui/textarea';
 import { SwitchField } from '@/components/ui/switch';
+import { ProposeChangeDialog } from '@/features/collaboration/propose-change-dialog';
+import {
+  type ChangeProposal,
+  proposalForCreate,
+  proposalForUpdate,
+} from '@/features/collaboration/proposal';
 import { cn } from '@/lib/utils';
 import { createSecretAction, updateSecretAction } from './actions';
 
@@ -41,6 +47,8 @@ export interface VariableDialogProps {
   /** Names on screen, for an early duplicate warning. The API has the final word. */
   knownKeys: readonly string[];
   categories: readonly string[];
+  /** The environment asks for reviewers, so saving proposes a change request instead of writing. */
+  requiresChangeRequest?: boolean;
 }
 
 export interface VariablePrefill {
@@ -116,6 +124,7 @@ export function VariableDialog({
   prefill,
   knownKeys,
   categories,
+  requiresChangeRequest = false,
 }: VariableDialogProps) {
   const router = useRouter();
   const formId = useId();
@@ -127,6 +136,7 @@ export function VariableDialog({
   const [formError, setFormError] = useState<string | undefined>();
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState(false);
+  const [proposal, setProposal] = useState<ChangeProposal | null>(null);
 
   function reset() {
     setDraft(initialDraft(secret, initialKey, prefill));
@@ -134,6 +144,7 @@ export function VariableDialog({
     setErrors({});
     setFormError(undefined);
     setConflict(false);
+    setProposal(null);
   }
 
   function close(next: boolean) {
@@ -158,7 +169,8 @@ export function VariableDialog({
     draft.type !== secret.type &&
     STRICT_SECRET_TYPES.has(draft.type);
 
-  function payload(): { ok: true; input: object } | { ok: false; fields: Record<string, string> } {
+  function payload():
+    { ok: true; input: Record<string, unknown> } | { ok: false; fields: Record<string, string> } {
     const tags = parseTags(draft.tags);
     if (!editing) {
       const parsed = createSecretInputSchema.safeParse({
@@ -219,6 +231,17 @@ export function VariableDialog({
       setFormError(form);
       return;
     }
+    const propose = () => {
+      const drafted = editing
+        ? proposalForUpdate(secret, built.input)
+        : proposalForCreate(built.input);
+      if (drafted.ok) setProposal(drafted.proposal);
+      else setFormError(drafted.message);
+    };
+    if (requiresChangeRequest) {
+      propose();
+      return;
+    }
     setPending(true);
     try {
       const result = editing
@@ -234,6 +257,11 @@ export function VariableDialog({
         setConflict(true);
         return;
       }
+      // The page can be older than the environment's review setting.
+      if (result.code === 'CHANGE_REQUEST_REQUIRED') {
+        propose();
+        return;
+      }
       setErrors(result.fieldErrors ?? {});
       setFormError(result.fieldErrors ? undefined : result.message);
     } finally {
@@ -243,7 +271,22 @@ export function VariableDialog({
 
   const multiline = MULTILINE_TYPES.has(draft.type);
   const valueHidden = !showValue;
-  const valueControlClass = cn('font-mono text-xs', valueHidden && 'secret-input-hidden');
+  const valueControlClass = cn('font-mono text-sm', valueHidden && 'secret-input-hidden');
+
+  if (proposal) {
+    return (
+      <ProposeChangeDialog
+        workspaceId={workspaceId}
+        projectId={projectId}
+        environmentId={environmentId}
+        proposal={proposal}
+        open={open}
+        onOpenChange={close}
+      />
+    );
+  }
+
+  const saveLabel = editing ? 'Save changes' : 'Add variable';
 
   return (
     <ResponsiveModal
@@ -251,9 +294,11 @@ export function VariableDialog({
       onOpenChange={close}
       title={editing ? `Edit ${secret.key}` : 'Add variable'}
       description={
-        editing
-          ? 'Change the name, details or value. The current value is never shown here.'
-          : 'Values are encrypted on the server before they are stored.'
+        requiresChangeRequest
+          ? 'This environment asks for reviewers. Your change is proposed as a change request and applied after approval.'
+          : editing
+            ? 'Change the name, details or value. The current value is never shown here.'
+            : 'Values are encrypted on the server before they are stored.'
       }
       className="sm:max-w-xl"
       footer={
@@ -269,7 +314,7 @@ export function VariableDialog({
             Cancel
           </Button>
           <Button type="submit" form={formId} disabled={pending || conflict} aria-busy={pending}>
-            {pending ? 'Saving…' : editing ? 'Save changes' : 'Add variable'}
+            {pending ? 'Saving…' : requiresChangeRequest ? 'Propose change' : saveLabel}
           </Button>
         </>
       }
@@ -408,7 +453,7 @@ export function VariableDialog({
                       autoComplete="new-password"
                       data-1p-ignore
                       data-lpignore="true"
-                      className="font-mono text-xs"
+                      className="font-mono text-sm"
                       onChange={(e) => {
                         patch({ value: e.target.value });
                       }}

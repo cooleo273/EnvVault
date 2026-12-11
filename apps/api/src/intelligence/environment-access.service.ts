@@ -50,6 +50,7 @@ export class EnvironmentAccessService {
       scope: createAuthorizedEnvironmentScope(workspaceId, projectId, context.environment.id),
       permissions,
       isProtected: context.environment.isProtected,
+      requiredApprovals: context.environment.requiredApprovals,
       archived: context.environment.status === 'ARCHIVED',
     };
   }

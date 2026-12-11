@@ -47,6 +47,10 @@ export class Harness {
       RATE_LIMIT_SENSITIVE_MAX: '10000',
       // Background workers would race the tests; tests run jobs explicitly.
       MAINTENANCE_POLL_SECONDS: '0',
+      INTEGRATION_WORKER_POLL_SECONDS: '0',
+      COLLABORATION_SWEEP_SECONDS: '0',
+      LIFECYCLE_WORKER_POLL_SECONDS: '0',
+      INTEGRATION_HEALTH_CHECK_MINUTES: '0',
       AUDIT_SEAL_INTERVAL_SECONDS: '0',
       ...envOverrides,
     });

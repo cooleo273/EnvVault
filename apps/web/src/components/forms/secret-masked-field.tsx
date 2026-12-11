@@ -99,12 +99,12 @@ export function SecretMaskedField({
       aria-labelledby={labelId}
       className={cn('flex items-center gap-2 rounded-md border bg-surface px-3 py-1.5', className)}
     >
-      <span id={labelId} className="shrink-0 font-mono text-xs font-medium">
+      <span id={labelId} className="shrink-0 font-mono text-sm font-medium">
         {label}
       </span>
       <span
         className={cn(
-          'min-w-0 flex-1 text-right font-mono text-xs text-muted-foreground',
+          'min-w-0 flex-1 text-right font-mono text-sm text-muted-foreground',
           !revealed && 'truncate',
         )}
       >

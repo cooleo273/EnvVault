@@ -34,7 +34,8 @@ export interface RetentionCounts {
   auditEvents: number;
 }
 
-const OPEN_CHANGE_REQUESTS = ['OPEN', 'APPROVED'] as const;
+/** Requests that could still be applied; their target variables are not purged. */
+const OPEN_CHANGE_REQUESTS = ['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'EXECUTING', 'CONFLICTED'];
 
 /**
  * Retention queries. Every purge query leaves alone what something still
@@ -81,7 +82,7 @@ export class RetentionRepository {
         AND NOT EXISTS (
           SELECT 1 FROM "change_request_items" ci
           JOIN "change_requests" cr ON cr."workspace_id" = ci."workspace_id" AND cr."id" = ci."change_request_id"
-          WHERE ci."secret_id" = s."id" AND cr."status"::text IN (${OPEN_CHANGE_REQUESTS[0]}, ${OPEN_CHANGE_REQUESTS[1]})
+          WHERE ci."secret_id" = s."id" AND cr."status"::text = ANY(${OPEN_CHANGE_REQUESTS}::text[])
         )
       ORDER BY s."deleted_at", s."id"
       LIMIT ${limit}`;

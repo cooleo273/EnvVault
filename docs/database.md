@@ -405,7 +405,8 @@ procedure.
 ```bash
 pnpm db:generate          # generate the Prisma client
 pnpm db:migrate:dev       # create/apply a migration in development
-pnpm db:migrate:deploy    # apply migrations (CI, production release step)
+pnpm db:migrate           # apply migrations, after naming and checking the database host
+pnpm db:migrate:deploy    # the same guarded command under its older name
 pnpm db:migrate:status    # show pending/applied migrations
 pnpm db:check-drift       # fail if the database differs from schema.prisma
 pnpm db:seed              # development seed (refuses NODE_ENV=production)
@@ -415,6 +416,23 @@ pnpm test:integration     # constraint tests against TEST_DATABASE_URL
 Adding raw SQL to a migration (CHECK, trigger, partial index): create the migration
 with `prisma migrate dev --create-only`, append the SQL, apply it, then run
 `pnpm db:check-drift`.
+
+**Which database.** A developer's `.env` can name a shared database, and `DIRECT_URL` or
+`DATABASE_URL` from it is what these commands use. `pnpm db:migrate` and
+`pnpm db:sync-catalog` therefore print the database host first, and refuse a host that is
+not this machine (a loopback name or address, or a local socket) unless
+`--database-host <host>` is given and matches the configured host exactly:
+
+```bash
+pnpm db:migrate                                    # local database: runs
+pnpm db:migrate --database-host ep-example.neon.tech   # anything else: only like this
+```
+
+**Do not run `prisma migrate deploy` directly against a remote database.** The raw Prisma
+command has no such check and applies to whatever the environment names. Inside this
+repository it is used only by `pnpm db:migrate`, which pins the checked URL for it, and by
+the migrate image of a deployment, whose environment is set by that deployment alone.
+`pnpm db:migrate:dev` is for a local development database only.
 
 ## 9. Seed data
 

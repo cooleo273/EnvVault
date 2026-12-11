@@ -5,8 +5,6 @@ const APP_ROUTES = [
   '/workspaces',
   '/projects',
   '/members',
-  '/audit-logs',
-  '/integrations',
   '/notifications',
   '/settings/profile',
   '/settings/security',
@@ -36,15 +34,13 @@ test.describe('app shell', () => {
     });
   }
 
-  test('labels live and preview content distinctly', async ({ page }) => {
+  test('answers the removed placeholder routes with not found', async ({ page }) => {
+    for (const route of ['/audit-logs', '/integrations']) {
+      const response = await page.goto(route);
+      expect(response?.status(), route).toBe(404);
+    }
     await page.goto('/dashboard');
-    await expect(
-      page.getByRole('region', { name: 'System status' }).getByText('Live'),
-    ).toBeVisible();
-    await page.goto('/integrations');
-    await expect(page.getByText('Preview', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Not available yet')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add integration' })).toBeDisabled();
+    await expect(page.getByText('Preview', { exact: true })).toHaveCount(0);
   });
 
   test('Team Members shows the active workspace members on its own page', async ({ page }) => {
@@ -89,13 +85,15 @@ test.describe('app shell', () => {
     await expect(page.locator('#main-content')).toBeFocused();
   });
 
-  test('opens global search with Ctrl+K and closes with Escape', async ({ page }) => {
+  test('opens search with Ctrl+K and closes with Escape', async ({ page }) => {
     await page.goto('/dashboard');
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Search' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('searchbox')).toBeFocused();
-    await expect(dialog.getByText('Search is not connected yet')).toBeVisible();
+    const input = dialog.getByRole('combobox', { name: 'Search by name' });
+    await expect(input).toBeFocused();
+    await input.fill('no-such-name-anywhere');
+    await expect(dialog.getByRole('status')).toHaveText('No matches.');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
@@ -111,6 +109,31 @@ test.describe('app shell', () => {
     await page.goto('/settings');
     await page.getByText('Light', { exact: true }).click();
     await expect(page.locator('html')).not.toHaveClass(/dark/);
+  });
+
+  test('follows the system theme until a choice is made', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/dashboard');
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+  });
+
+  test('sets the saved theme before the app scripts run', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.addInitScript(() => {
+      localStorage.setItem('theme', 'dark');
+    });
+    // With every script file refused, only the inline script in the document can
+    // have set the class, which is what keeps the first paint in the right theme.
+    await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(
+      'dark',
+    );
   });
 
   test('applies the table density preference', async ({ page }) => {

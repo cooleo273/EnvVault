@@ -52,6 +52,8 @@ export const ENVIRONMENT_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permi
   'secret:rollback',
   'secret:export',
   'secret:runtime',
+  'secret:share',
+  'secret:rotate',
   'change_request:create',
   'change_request:review',
   'change_request:apply',
@@ -68,6 +70,8 @@ export const DATA_PLANE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permis
   'secret:rollback',
   'secret:export',
   'secret:runtime',
+  'secret:share',
+  'secret:rotate',
   'environment:deploy',
   'change_request:apply',
 ]);

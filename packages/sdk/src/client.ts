@@ -34,8 +34,35 @@ import {
   type CreateVercelConnectionInput,
   type CustomEnvironmentList,
   customEnvironmentListSchema,
+  type ApprovalStatus,
+  type AutomationRule,
+  type AutomationRuleList,
+  automationRuleListSchema,
+  automationRuleSchema,
+  type CreateAutomationRuleInput,
+  type CreateSyncJobInput,
+  type DecideApprovalInput,
+  type DriftReport,
+  driftReportSchema,
+  type IntegrationApproval,
+  type IntegrationApprovalList,
+  integrationApprovalListSchema,
+  integrationApprovalSchema,
   type IntegrationConnection,
   integrationConnectionSchema,
+  type IntegrationHealth,
+  integrationHealthSchema,
+  type IntegrationSummary,
+  integrationSummarySchema,
+  type NotificationList,
+  notificationListSchema,
+  type NotificationPreferenceList,
+  notificationPreferenceListSchema,
+  type SyncAttemptList,
+  syncAttemptListSchema,
+  type SyncJobQuery,
+  type UpdateAutomationRuleInput,
+  type UpdateNotificationPreferencesInput,
   type IntegrationList,
   integrationListSchema,
   type IntegrationMapping,
@@ -206,6 +233,114 @@ import {
   workspaceDetailSchema,
   type WorkspaceSummary,
   workspaceSummarySchema,
+  type ApplyChangeRequestInput,
+  type ApprovalInbox,
+  type ApprovalInboxQuery,
+  type ChangeRequest,
+  type CheckKeyProviderInput,
+  type KeyProviderCheck,
+  type RotateWorkspaceKeyResult,
+  type WorkspaceEncryption,
+  type WorkspaceDrift,
+  workspaceDriftSchema,
+  type WorkspaceSearch,
+  type WorkspaceSearchQuery,
+  type WorkspaceKeyProviderOptions,
+  type CreateWorkspaceKeyChangeInput,
+  type WorkspaceChangeRequest,
+  type WorkspaceChangeRequestList,
+  type ChangeRequestActivity,
+  type ChangeRequestComment,
+  type ChangeRequestCommentList,
+  type ChangeRequestList,
+  type CreateChangeRequestInput,
+  type CreateCommentInput,
+  type CreateSecretShareInput,
+  type CreatedSecretShare,
+  type GrantTemporaryAccessInput,
+  type ListChangeRequestsQuery,
+  type ListSecretSharesQuery,
+  type ListTemporaryAccessQuery,
+  type ReceivedShareList,
+  type RequestTemporaryAccessInput,
+  type RequestedTemporaryAccess,
+  type RetrievedShare,
+  type ReviewChangeRequestInput,
+  type ReviewerOptions,
+  type ReviewerOptionsQuery,
+  type SecretShareDetail,
+  type SecretShareList,
+  type SetReviewersInput,
+  type ShareLinkStatus,
+  type ShareRecipientOptions,
+  type TemporaryAccessGrant,
+  type TemporaryAccessList,
+  type TemporaryAccessOptions,
+  type UpdateChangeRequestInput,
+  type UpdateCommentInput,
+  detectionRuleListSchema,
+  lifecycleDefaultsSchema,
+  lifecycleEntrySchema,
+  lifecycleListSchema,
+  lifecycleSummarySchema,
+  rotationDetailSchema,
+  rotationListSchema,
+  rotationPreviewSchema,
+  rotationProviderListSchema,
+  rotationSchema,
+  securityAlertListSchema,
+  securityAlertSchema,
+  securitySummarySchema,
+  verificationResultSchema,
+  type DetectionRuleList,
+  type LifecycleDefaults,
+  type LifecycleDefaultsInput,
+  type LifecycleEntry,
+  type LifecycleList,
+  type LifecyclePolicyInput,
+  type LifecycleQuery,
+  type LifecycleSummary,
+  type RequestRotationInput,
+  type RetryRotationInput,
+  type Rotation,
+  type RotationDetail,
+  type RotationList,
+  type RotationPreview,
+  type RotationProviderList,
+  type RotationQuery,
+  type SecurityAlert,
+  type SecurityAlertList,
+  type SecurityAlertQuery,
+  type SecuritySummary,
+  type SecuritySummaryQuery,
+  type UpdateDetectionRuleInput,
+  type UpdateSecurityAlertInput,
+  type VerificationResult,
+  approvalInboxSchema,
+  changeRequestActivitySchema,
+  changeRequestCommentListSchema,
+  changeRequestCommentSchema,
+  changeRequestListSchema,
+  changeRequestSchema,
+  keyProviderCheckSchema,
+  rotateWorkspaceKeyResultSchema,
+  workspaceEncryptionSchema,
+  workspaceSearchSchema,
+  workspaceKeyProviderOptionsSchema,
+  workspaceChangeRequestListSchema,
+  workspaceChangeRequestSchema,
+  createdSecretShareSchema,
+  receivedShareListSchema,
+  requestedTemporaryAccessSchema,
+  retrievedShareSchema,
+  reviewerOptionsSchema,
+  secretShareDetailSchema,
+  secretShareListSchema,
+  shareLinkStatusSchema,
+  shareRecipientOptionsSchema,
+  temporaryAccessGrantSchema,
+  temporaryAccessListSchema,
+  temporaryAccessOptionsSchema,
 } from '@envvault/shared';
 import { z } from 'zod';
 import {
@@ -1803,6 +1938,1066 @@ export class EnvVaultClient {
     });
   }
 
+  /* ------------------------------------------------ integration automation */
+
+  integrationSummary(workspaceId: string, projectId: string): Promise<IntegrationSummary> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/summary`, {
+      schema: integrationSummarySchema,
+    });
+  }
+
+  /**
+   * Queues a previewed synchronisation and returns at once: poll `syncJob`, or
+   * read `status`, which is AWAITING_APPROVAL when a reviewer must decide first.
+   * Needs a recent step up.
+   */
+  createSyncJob(
+    workspaceId: string,
+    projectId: string,
+    id: string,
+    mappingId: string,
+    input: CreateSyncJobInput,
+  ): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId, id)}/mappings/${encodeURIComponent(mappingId)}/jobs`,
+      { method: 'POST', body: input, schema: syncJobSchema },
+    );
+  }
+
+  listSyncJobs(
+    workspaceId: string,
+    projectId: string,
+    query: SyncJobQuery = {},
+  ): Promise<Paginated<SyncJob>> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/jobs${toQuery({ ...query })}`, {
+      schema: syncJobPageSchema,
+    });
+  }
+
+  syncJob(workspaceId: string, projectId: string, jobId: string): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}`,
+      { schema: syncJobSchema },
+    );
+  }
+
+  syncJobAttempts(
+    workspaceId: string,
+    projectId: string,
+    jobId: string,
+    query: { page?: number; pageSize?: number } = {},
+  ): Promise<SyncAttemptList> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/attempts${toQuery(query)}`,
+      { schema: syncAttemptListSchema },
+    );
+  }
+
+  /** A running job stops at its next check; variables already written stay written. */
+  cancelSyncJob(workspaceId: string, projectId: string, jobId: string): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST', schema: syncJobSchema },
+    );
+  }
+
+  /** Starts a new job for what a finished one left undone. Needs a recent step up. */
+  retrySyncJob(workspaceId: string, projectId: string, jobId: string): Promise<SyncJob> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId)}/jobs/${encodeURIComponent(jobId)}/retry`,
+      { method: 'POST', schema: syncJobSchema },
+    );
+  }
+
+  /** A dry run: changes nothing, and never claims a value matches when it cannot be compared. */
+  reconcilePreview(
+    workspaceId: string,
+    projectId: string,
+    id: string,
+    mappingId: string,
+  ): Promise<DriftReport> {
+    return this.request(
+      `${integrationPath(workspaceId, projectId, id)}/mappings/${encodeURIComponent(mappingId)}/reconcile/preview`,
+      { method: 'POST', schema: driftReportSchema },
+    );
+  }
+
+  integrationHealth(
+    workspaceId: string,
+    projectId: string,
+    id: string,
+  ): Promise<IntegrationHealth> {
+    return this.request(`${integrationPath(workspaceId, projectId, id)}/health`, {
+      schema: integrationHealthSchema,
+    });
+  }
+
+  automationRules(workspaceId: string, projectId: string): Promise<AutomationRuleList> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/automation-rules`, {
+      schema: automationRuleListSchema,
+    });
+  }
+
+  automationRule(workspaceId: string, projectId: string, ruleId: string): Promise<AutomationRule> {
+    return this.request(rulePath(workspaceId, projectId, ruleId), {
+      schema: automationRuleSchema,
+    });
+  }
+
+  /** Off until enabled. Needs a recent step up. */
+  createAutomationRule(
+    workspaceId: string,
+    projectId: string,
+    input: CreateAutomationRuleInput,
+  ): Promise<AutomationRule> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/automation-rules`, {
+      method: 'POST',
+      body: input,
+      schema: automationRuleSchema,
+    });
+  }
+
+  /** Any change clears the rule's automation policy. Needs a recent step up. */
+  updateAutomationRule(
+    workspaceId: string,
+    projectId: string,
+    ruleId: string,
+    input: UpdateAutomationRuleInput,
+  ): Promise<AutomationRule> {
+    return this.request(rulePath(workspaceId, projectId, ruleId), {
+      method: 'PATCH',
+      body: input,
+      schema: automationRuleSchema,
+    });
+  }
+
+  async deleteAutomationRule(
+    workspaceId: string,
+    projectId: string,
+    ruleId: string,
+  ): Promise<void> {
+    await this.request(rulePath(workspaceId, projectId, ruleId), { method: 'DELETE' });
+  }
+
+  runAutomationRule(workspaceId: string, projectId: string, ruleId: string): Promise<SyncJob> {
+    return this.request(`${rulePath(workspaceId, projectId, ruleId)}/run`, {
+      method: 'POST',
+      schema: syncJobSchema,
+    });
+  }
+
+  /** Asks a reviewer for a policy covering this exact rule on a protected target. */
+  requestAutomationPolicy(
+    workspaceId: string,
+    projectId: string,
+    ruleId: string,
+  ): Promise<IntegrationApproval> {
+    return this.request(`${rulePath(workspaceId, projectId, ruleId)}/policy-request`, {
+      method: 'POST',
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  integrationApprovals(
+    workspaceId: string,
+    projectId: string,
+    query: { status?: ApprovalStatus } = {},
+  ): Promise<IntegrationApprovalList> {
+    return this.request(`${integrationPath(workspaceId, projectId)}/approvals${toQuery(query)}`, {
+      schema: integrationApprovalListSchema,
+    });
+  }
+
+  integrationApproval(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+  ): Promise<IntegrationApproval> {
+    return this.request(approvalPath(workspaceId, projectId, approvalId), {
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  /** Needs a recent step up and `change_request:review`. The requester cannot approve. */
+  approveIntegration(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+    input: DecideApprovalInput = {},
+  ): Promise<IntegrationApproval> {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/approve`, {
+      method: 'POST',
+      body: input,
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  denyIntegration(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+    input: DecideApprovalInput = {},
+  ): Promise<IntegrationApproval> {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/deny`, {
+      method: 'POST',
+      body: input,
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  cancelIntegrationApproval(
+    workspaceId: string,
+    projectId: string,
+    approvalId: string,
+  ): Promise<IntegrationApproval> {
+    return this.request(`${approvalPath(workspaceId, projectId, approvalId)}/cancel`, {
+      method: 'POST',
+      schema: integrationApprovalSchema,
+    });
+  }
+
+  /* --------------------------------------------------------- change requests */
+
+  /**
+   * Proposes changes to an environment for review. Proposed values are
+   * encrypted on arrival and never come back in any response.
+   */
+  createChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    input: CreateChangeRequestInput,
+  ): Promise<ChangeRequest> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/change-requests`,
+      { method: 'POST', body: input, schema: changeRequestSchema },
+    );
+  }
+
+  changeRequestReviewers(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    query: ReviewerOptionsQuery = {},
+  ): Promise<ReviewerOptions> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/change-requests/reviewers${toQuery(query)}`,
+      { schema: reviewerOptionsSchema },
+    );
+  }
+
+  changeRequests(
+    workspaceId: string,
+    projectId: string,
+    query: ListChangeRequestsQuery = {},
+  ): Promise<ChangeRequestList> {
+    return this.request(`${changeRequestPath(workspaceId, projectId)}${toQuery(query)}`, {
+      schema: changeRequestListSchema,
+    });
+  }
+
+  changeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+  ): Promise<ChangeRequest> {
+    return this.request(changeRequestPath(workspaceId, projectId, changeRequestId), {
+      schema: changeRequestSchema,
+    });
+  }
+
+  /** Changing the proposal starts a new revision and discards earlier approvals. */
+  updateChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    input: UpdateChangeRequestInput,
+  ): Promise<ChangeRequest> {
+    return this.request(changeRequestPath(workspaceId, projectId, changeRequestId), {
+      method: 'PATCH',
+      body: input,
+      schema: changeRequestSchema,
+    });
+  }
+
+  submitChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+  ): Promise<ChangeRequest> {
+    return this.changeRequestAction(workspaceId, projectId, changeRequestId, 'submit');
+  }
+
+  cancelChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+  ): Promise<ChangeRequest> {
+    return this.changeRequestAction(workspaceId, projectId, changeRequestId, 'cancel');
+  }
+
+  /**
+   * Binds the approval to the revision and digest in `input`, so a proposal
+   * edited after it was read answers CHANGE_REQUEST_STALE. The author cannot
+   * approve.
+   */
+  approveChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    input: ReviewChangeRequestInput,
+  ): Promise<ChangeRequest> {
+    return this.changeRequestAction(workspaceId, projectId, changeRequestId, 'approve', input);
+  }
+
+  rejectChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    input: ReviewChangeRequestInput,
+  ): Promise<ChangeRequest> {
+    return this.changeRequestAction(workspaceId, projectId, changeRequestId, 'reject', input);
+  }
+
+  /**
+   * Answers 200 whether the change landed or not: read `status` for APPLIED,
+   * CONFLICTED or FAILED. Needs `change_request:apply` granted directly on a
+   * protected environment.
+   */
+  applyChangeRequest(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    input: ApplyChangeRequestInput,
+  ): Promise<ChangeRequest> {
+    return this.changeRequestAction(workspaceId, projectId, changeRequestId, 'apply', input);
+  }
+
+  setChangeRequestReviewers(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    input: SetReviewersInput,
+  ): Promise<ChangeRequest> {
+    return this.request(`${changeRequestPath(workspaceId, projectId, changeRequestId)}/reviewers`, {
+      method: 'PUT',
+      body: input,
+      schema: changeRequestSchema,
+    });
+  }
+
+  changeRequestActivity(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+  ): Promise<ChangeRequestActivity> {
+    return this.request(`${changeRequestPath(workspaceId, projectId, changeRequestId)}/activity`, {
+      schema: changeRequestActivitySchema,
+    });
+  }
+
+  changeRequestComments(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+  ): Promise<ChangeRequestCommentList> {
+    return this.request(`${changeRequestPath(workspaceId, projectId, changeRequestId)}/comments`, {
+      schema: changeRequestCommentListSchema,
+    });
+  }
+
+  /** Comments are stored as plain text and are not encrypted: keep secret values out. */
+  createChangeRequestComment(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    input: CreateCommentInput,
+  ): Promise<ChangeRequestComment> {
+    return this.request(`${changeRequestPath(workspaceId, projectId, changeRequestId)}/comments`, {
+      method: 'POST',
+      body: input,
+      schema: changeRequestCommentSchema,
+    });
+  }
+
+  updateChangeRequestComment(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    commentId: string,
+    input: UpdateCommentInput,
+  ): Promise<ChangeRequestComment> {
+    return this.request(commentPath(workspaceId, projectId, changeRequestId, commentId), {
+      method: 'PATCH',
+      body: input,
+      schema: changeRequestCommentSchema,
+    });
+  }
+
+  async deleteChangeRequestComment(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    commentId: string,
+  ): Promise<void> {
+    await this.request(commentPath(workspaceId, projectId, changeRequestId, commentId), {
+      method: 'DELETE',
+    });
+  }
+
+  resolveChangeRequestComment(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    commentId: string,
+  ): Promise<ChangeRequestComment> {
+    return this.request(
+      `${commentPath(workspaceId, projectId, changeRequestId, commentId)}/resolve`,
+      { method: 'POST', schema: changeRequestCommentSchema },
+    );
+  }
+
+  reopenChangeRequestComment(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    commentId: string,
+  ): Promise<ChangeRequestComment> {
+    return this.request(
+      `${commentPath(workspaceId, projectId, changeRequestId, commentId)}/reopen`,
+      { method: 'POST', schema: changeRequestCommentSchema },
+    );
+  }
+
+  /** Change requests and integration approvals across the workspace, in one list. */
+  approvalInbox(workspaceId: string, query: ApprovalInboxQuery = {}): Promise<ApprovalInbox> {
+    return this.request(`${workspacePath(workspaceId)}/approvals${toQuery(query)}`, {
+      schema: approvalInboxSchema,
+    });
+  }
+
+  private changeRequestAction(
+    workspaceId: string,
+    projectId: string,
+    changeRequestId: string,
+    action: 'submit' | 'cancel' | 'approve' | 'reject' | 'apply',
+    body?: unknown,
+  ): Promise<ChangeRequest> {
+    return this.request(`${changeRequestPath(workspaceId, projectId, changeRequestId)}/${action}`, {
+      method: 'POST',
+      body,
+      schema: changeRequestSchema,
+    });
+  }
+
+  /* -------------------------------------------------------------------- search */
+
+  /**
+   * Projects, environments and variable names that contain the text, limited
+   * to what the caller may already list. Names only, never a value.
+   */
+  searchWorkspace(workspaceId: string, query: WorkspaceSearchQuery): Promise<WorkspaceSearch> {
+    return this.request(`${workspacePath(workspaceId)}/search${toQuery(query)}`, {
+      schema: workspaceSearchSchema,
+    });
+  }
+
+  /** Mappings whose last drift check found differences. Stored results: no provider is asked. */
+  workspaceDrift(workspaceId: string): Promise<WorkspaceDrift> {
+    return this.request(`${workspacePath(workspaceId)}/drift`, { schema: workspaceDriftSchema });
+  }
+
+  /* ------------------------------------------------------ workspace encryption */
+
+  /** Which key provider protects the workspace and how it is doing. Never a key or a credential. */
+  workspaceEncryption(workspaceId: string): Promise<WorkspaceEncryption> {
+    return this.request(`${workspacePath(workspaceId)}/encryption`, {
+      schema: workspaceEncryptionSchema,
+    });
+  }
+
+  workspaceKeyProviders(workspaceId: string): Promise<WorkspaceKeyProviderOptions> {
+    return this.request(`${workspacePath(workspaceId)}/encryption/providers`, {
+      schema: workspaceKeyProviderOptionsSchema,
+    });
+  }
+
+  /**
+   * Tries a key provider with proposed settings and saves nothing. The
+   * credential in the settings goes inward only; the answer is a category.
+   */
+  checkKeyProvider(workspaceId: string, input: CheckKeyProviderInput): Promise<KeyProviderCheck> {
+    return this.request(`${workspacePath(workspaceId)}/encryption/check`, {
+      method: 'POST',
+      body: input,
+      schema: keyProviderCheckSchema,
+    });
+  }
+
+  /** A new version of the workspace key under its current provider. */
+  rotateWorkspaceKey(workspaceId: string): Promise<RotateWorkspaceKeyResult> {
+    return this.request(`${workspacePath(workspaceId)}/encryption/rotate`, {
+      method: 'POST',
+      schema: rotateWorkspaceKeyResultSchema,
+    });
+  }
+
+  /* ------------------------------------------------------ workspace requests */
+
+  /** Change requests about the workspace itself: changes of the key that protects it. */
+  workspaceChangeRequests(
+    workspaceId: string,
+    query: { page?: number; pageSize?: number } = {},
+  ): Promise<WorkspaceChangeRequestList> {
+    return this.request(`${workspacePath(workspaceId)}/change-requests${toQuery(query)}`, {
+      schema: workspaceChangeRequestListSchema,
+    });
+  }
+
+  workspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.request(workspaceRequestPath(workspaceId, changeRequestId), {
+      schema: workspaceChangeRequestSchema,
+    });
+  }
+
+  /**
+   * Proposes a change of the workspace key. Needs a recent password
+   * confirmation. A credential in `settings` goes inward only: it is stored
+   * encrypted and no response carries it.
+   */
+  proposeWorkspaceKeyChange(
+    workspaceId: string,
+    input: CreateWorkspaceKeyChangeInput,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.request(`${workspacePath(workspaceId)}/change-requests`, {
+      method: 'POST',
+      body: input,
+      schema: workspaceChangeRequestSchema,
+    });
+  }
+
+  approveWorkspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+    input: ReviewChangeRequestInput,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, 'approve', input);
+  }
+
+  rejectWorkspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+    input: ReviewChangeRequestInput,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, 'reject', input);
+  }
+
+  /** Withdraws a request that has not started, including one waiting out its delay. */
+  cancelWorkspaceChangeRequest(
+    workspaceId: string,
+    changeRequestId: string,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, 'cancel');
+  }
+
+  private workspaceRequestAction(
+    workspaceId: string,
+    changeRequestId: string,
+    action: 'approve' | 'reject' | 'cancel',
+    body?: unknown,
+  ): Promise<WorkspaceChangeRequest> {
+    return this.request(`${workspaceRequestPath(workspaceId, changeRequestId)}/${action}`, {
+      method: 'POST',
+      body,
+      schema: workspaceChangeRequestSchema,
+    });
+  }
+
+  /* -------------------------------------------------------- temporary access */
+
+  temporaryAccessOptions(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+  ): Promise<TemporaryAccessOptions> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/temporary-access/options`,
+      { schema: temporaryAccessOptionsSchema },
+    );
+  }
+
+  /** Grants access that the server ends at `expiresAt`. On a protected environment the caller also needs `environment:protect`. */
+  grantTemporaryAccess(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    input: GrantTemporaryAccessInput,
+  ): Promise<TemporaryAccessGrant> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/temporary-access`,
+      { method: 'POST', body: input, schema: temporaryAccessGrantSchema },
+    );
+  }
+
+  /** Asks for access to be granted to the caller. Someone else has to approve it. */
+  requestTemporaryAccess(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    input: RequestTemporaryAccessInput,
+  ): Promise<RequestedTemporaryAccess> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/temporary-access/requests`,
+      { method: 'POST', body: input, schema: requestedTemporaryAccessSchema },
+    );
+  }
+
+  async revokeTemporaryAccess(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    grantId: string,
+  ): Promise<void> {
+    await this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/temporary-access/${encodeURIComponent(grantId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  temporaryAccess(
+    workspaceId: string,
+    query: ListTemporaryAccessQuery = {},
+  ): Promise<TemporaryAccessList> {
+    return this.request(`${workspacePath(workspaceId)}/temporary-access${toQuery(query)}`, {
+      schema: temporaryAccessListSchema,
+    });
+  }
+
+  /* ---------------------------------------------------------- secret sharing */
+
+  /**
+   * Shares one secret for a limited time. A link share answers with `token`
+   * exactly once: the server keeps only its digest, so it cannot be shown
+   * again. Keep the result out of logs.
+   */
+  createSecretShare(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    input: CreateSecretShareInput,
+  ): Promise<CreatedSecretShare> {
+    return this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/shares`, {
+      method: 'POST',
+      body: input,
+      schema: createdSecretShareSchema,
+    });
+  }
+
+  secretShares(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    query: ListSecretSharesQuery = {},
+  ): Promise<SecretShareList> {
+    return this.request(`${sharePath(workspaceId, projectId, environmentId)}${toQuery(query)}`, {
+      schema: secretShareListSchema,
+    });
+  }
+
+  secretShareRecipients(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+  ): Promise<ShareRecipientOptions> {
+    return this.request(`${sharePath(workspaceId, projectId, environmentId)}/recipients`, {
+      schema: shareRecipientOptionsSchema,
+    });
+  }
+
+  secretShare(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    shareId: string,
+  ): Promise<SecretShareDetail> {
+    return this.request(sharePath(workspaceId, projectId, environmentId, shareId), {
+      schema: secretShareDetailSchema,
+    });
+  }
+
+  async revokeSecretShare(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    shareId: string,
+  ): Promise<void> {
+    await this.request(sharePath(workspaceId, projectId, environmentId, shareId), {
+      method: 'DELETE',
+    });
+  }
+
+  receivedShares(): Promise<ReceivedShareList> {
+    return this.request('/shares/received', { schema: receivedShareListSchema });
+  }
+
+  /**
+   * Uses up one retrieval and returns the plaintext value. Never retried
+   * automatically unless an idempotency key is set. Keep the result out of logs.
+   */
+  retrieveReceivedShare(shareId: string): Promise<RetrievedShare> {
+    return this.request(`/shares/${encodeURIComponent(shareId)}/retrieve`, {
+      method: 'POST',
+      schema: retrievedShareSchema,
+    });
+  }
+
+  /** Says whether a link is alive and needs a sign in, without using it up. Sent without credentials. */
+  inspectShareLink(token: string): Promise<ShareLinkStatus> {
+    return this.request('/share-links/inspect', {
+      method: 'POST',
+      body: { token },
+      authenticated: false,
+      schema: shareLinkStatusSchema,
+    });
+  }
+
+  /**
+   * Uses up one retrieval of a link. With `authenticated` the caller's access
+   * token is sent, which links limited to workspace members require.
+   */
+  retrieveShareLink(
+    token: string,
+    options: { authenticated?: boolean } = {},
+  ): Promise<RetrievedShare> {
+    const authenticated = options.authenticated === true;
+    return this.request(`/share-links/${authenticated ? 'retrieve-authenticated' : 'retrieve'}`, {
+      method: 'POST',
+      body: { token },
+      authenticated,
+      schema: retrievedShareSchema,
+    });
+  }
+
+  /* ------------------------------------------- credential lifecycle & rotation */
+
+  /** Credentials with a lifecycle policy across the environments the caller can list. */
+  lifecycle(workspaceId: string, query: LifecycleQuery = {}): Promise<LifecycleList> {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle${toQuery(query)}`, {
+      schema: lifecycleListSchema,
+    });
+  }
+
+  lifecycleSummary(workspaceId: string): Promise<LifecycleSummary> {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle/summary`, {
+      schema: lifecycleSummarySchema,
+    });
+  }
+
+  /** Rotation providers this server knows, including ones described but unavailable here. */
+  rotationProviders(workspaceId: string): Promise<RotationProviderList> {
+    return this.request(`${workspacePath(workspaceId)}/lifecycle/providers`, {
+      schema: rotationProviderListSchema,
+    });
+  }
+
+  environmentLifecycle(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    query: LifecycleQuery = {},
+  ): Promise<LifecycleList> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/lifecycle${toQuery(query)}`,
+      { schema: lifecycleListSchema },
+    );
+  }
+
+  lifecycleDefaults(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+  ): Promise<LifecycleDefaults> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/lifecycle/defaults`,
+      { schema: lifecycleDefaultsSchema },
+    );
+  }
+
+  updateLifecycleDefaults(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    input: LifecycleDefaultsInput,
+  ): Promise<LifecycleDefaults> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/lifecycle/defaults`,
+      { method: 'PUT', body: input, schema: lifecycleDefaultsSchema },
+    );
+  }
+
+  /** Status, policy and what the caller may do for one credential. Never a value. */
+  secretLifecycle(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`,
+      { schema: lifecycleEntrySchema },
+    );
+  }
+
+  /** Creates or replaces the policy. Automatic rotation stays off unless `autoRotate` is set. */
+  setLifecyclePolicy(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    input: LifecyclePolicyInput,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`,
+      { method: 'PUT', body: input, schema: lifecycleEntrySchema },
+    );
+  }
+
+  async deleteLifecyclePolicy(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<void> {
+    await this.request(`${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle`, {
+      method: 'DELETE',
+      schema: noContentSchema,
+    });
+  }
+
+  pauseRotationSchedule(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/pause`,
+      { method: 'POST', schema: lifecycleEntrySchema },
+    );
+  }
+
+  resumeRotationSchedule(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<LifecycleEntry> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/resume`,
+      { method: 'POST', schema: lifecycleEntrySchema },
+    );
+  }
+
+  /**
+   * Checks the stored credential with its provider. UNVERIFIABLE means no
+   * check exists for it, not that it is fine.
+   */
+  verifyCredential(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<VerificationResult> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/lifecycle/verify`,
+      { method: 'POST', schema: verificationResultSchema },
+    );
+  }
+
+  /** What a rotation requested now would need: approval, confirmation, targets. */
+  previewRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+  ): Promise<RotationPreview> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations/preview`,
+      { schema: rotationPreviewSchema },
+    );
+  }
+
+  /**
+   * Starts a rotation. For a manual credential `value` is the replacement; it
+   * is encrypted on arrival and no response returns it. The result may be
+   * AWAITING_APPROVAL, in which case nothing happens until a reviewer approves.
+   */
+  requestRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    input: RequestRotationInput = {},
+  ): Promise<Rotation> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations`,
+      { method: 'POST', body: input, schema: rotationSchema },
+    );
+  }
+
+  secretRotations(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    secretId: string,
+    query: RotationQuery = {},
+  ): Promise<RotationList> {
+    return this.request(
+      `${secretPath(workspaceId, projectId, environmentId, secretId)}/rotations${toQuery(query)}`,
+      { schema: rotationListSchema },
+    );
+  }
+
+  rotations(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    query: RotationQuery = {},
+  ): Promise<RotationList> {
+    return this.request(
+      `${environmentPath(workspaceId, projectId, environmentId)}/rotations${toQuery(query)}`,
+      { schema: rotationListSchema },
+    );
+  }
+
+  rotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    rotationId: string,
+  ): Promise<RotationDetail> {
+    return this.request(rotationPath(workspaceId, projectId, environmentId, rotationId), {
+      schema: rotationDetailSchema,
+    });
+  }
+
+  /** Possible until the replacement is stored. Afterwards the server answers 409. */
+  cancelRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    rotationId: string,
+  ): Promise<RotationDetail> {
+    return this.request(
+      `${rotationPath(workspaceId, projectId, environmentId, rotationId)}/cancel`,
+      { method: 'POST', schema: rotationDetailSchema },
+    );
+  }
+
+  /**
+   * Continues a partial rotation or starts a failed one again. One that needs
+   * attention is retried only with `acknowledgeExternalState`, after someone
+   * checked what the provider holds.
+   */
+  retryRotation(
+    workspaceId: string,
+    projectId: string,
+    environmentId: string,
+    rotationId: string,
+    input: RetryRotationInput = {},
+  ): Promise<Rotation> {
+    return this.request(
+      `${rotationPath(workspaceId, projectId, environmentId, rotationId)}/retry`,
+      { method: 'POST', body: input, schema: rotationSchema },
+    );
+  }
+
+  /* ------------------------------------------------------- security monitoring */
+
+  securityAlerts(workspaceId: string, query: SecurityAlertQuery = {}): Promise<SecurityAlertList> {
+    return this.request(`${workspacePath(workspaceId)}/security/alerts${toQuery(query)}`, {
+      schema: securityAlertListSchema,
+    });
+  }
+
+  securityAlert(workspaceId: string, alertId: string): Promise<SecurityAlert> {
+    return this.request(alertPath(workspaceId, alertId), { schema: securityAlertSchema });
+  }
+
+  /** Acknowledge, resolve or assign. */
+  updateSecurityAlert(
+    workspaceId: string,
+    alertId: string,
+    input: UpdateSecurityAlertInput,
+  ): Promise<SecurityAlert> {
+    return this.request(alertPath(workspaceId, alertId), {
+      method: 'PATCH',
+      body: input,
+      schema: securityAlertSchema,
+    });
+  }
+
+  securitySummary(workspaceId: string, query: SecuritySummaryQuery = {}): Promise<SecuritySummary> {
+    return this.request(`${workspacePath(workspaceId)}/security/summary${toQuery(query)}`, {
+      schema: securitySummarySchema,
+    });
+  }
+
+  detectionRules(workspaceId: string): Promise<DetectionRuleList> {
+    return this.request(`${workspacePath(workspaceId)}/security/rules`, {
+      schema: detectionRuleListSchema,
+    });
+  }
+
+  updateDetectionRule(
+    workspaceId: string,
+    ruleKey: string,
+    input: UpdateDetectionRuleInput,
+  ): Promise<DetectionRuleList> {
+    return this.request(
+      `${workspacePath(workspaceId)}/security/rules/${encodeURIComponent(ruleKey)}`,
+      { method: 'PUT', body: input, schema: detectionRuleListSchema },
+    );
+  }
+
+  /* ---------------------------------------------------------- notifications */
+
+  notifications(
+    query: { page?: number; pageSize?: number; unreadOnly?: boolean } = {},
+  ): Promise<NotificationList> {
+    return this.request(`/notifications${toQuery(query)}`, {
+      schema: notificationListSchema,
+    });
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    await this.request(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' });
+  }
+
+  async markAllNotificationsRead(): Promise<void> {
+    await this.request('/notifications/read-all', { method: 'POST' });
+  }
+
+  notificationPreferences(): Promise<NotificationPreferenceList> {
+    return this.request('/notifications/preferences', {
+      schema: notificationPreferenceListSchema,
+    });
+  }
+
+  updateNotificationPreferences(
+    input: UpdateNotificationPreferencesInput,
+  ): Promise<NotificationPreferenceList> {
+    return this.request('/notifications/preferences', {
+      method: 'PUT',
+      body: input,
+      schema: notificationPreferenceListSchema,
+    });
+  }
+
   /* --------------------------------------------- machine side (evv_mt_) */
 
   /**
@@ -2172,9 +3367,56 @@ function snapshotPath(
   return `${environmentPath(workspaceId, projectId, environmentId)}/snapshots/${encodeURIComponent(snapshotId)}`;
 }
 
+const syncJobPageSchema = paginatedSchema(syncJobSchema);
+
 function integrationPath(workspaceId: string, projectId: string, id?: string): string {
   const base = `${projectPath(workspaceId, projectId)}/integrations`;
   return id ? `${base}/${encodeURIComponent(id)}` : base;
+}
+
+function rulePath(workspaceId: string, projectId: string, ruleId: string): string {
+  return `${integrationPath(workspaceId, projectId)}/automation-rules/${encodeURIComponent(ruleId)}`;
+}
+
+function approvalPath(workspaceId: string, projectId: string, approvalId: string): string {
+  return `${integrationPath(workspaceId, projectId)}/approvals/${encodeURIComponent(approvalId)}`;
+}
+
+function changeRequestPath(workspaceId: string, projectId: string, id?: string): string {
+  const base = `${projectPath(workspaceId, projectId)}/change-requests`;
+  return id ? `${base}/${encodeURIComponent(id)}` : base;
+}
+
+function commentPath(
+  workspaceId: string,
+  projectId: string,
+  changeRequestId: string,
+  commentId: string,
+): string {
+  return `${changeRequestPath(workspaceId, projectId, changeRequestId)}/comments/${encodeURIComponent(commentId)}`;
+}
+
+function sharePath(
+  workspaceId: string,
+  projectId: string,
+  environmentId: string,
+  shareId?: string,
+): string {
+  const base = `${environmentPath(workspaceId, projectId, environmentId)}/shares`;
+  return shareId ? `${base}/${encodeURIComponent(shareId)}` : base;
+}
+
+function rotationPath(
+  workspaceId: string,
+  projectId: string,
+  environmentId: string,
+  rotationId: string,
+): string {
+  return `${environmentPath(workspaceId, projectId, environmentId)}/rotations/${encodeURIComponent(rotationId)}`;
+}
+
+function alertPath(workspaceId: string, alertId: string): string {
+  return `${workspacePath(workspaceId)}/security/alerts/${encodeURIComponent(alertId)}`;
 }
 
 function bindingPath(workspaceId: string, projectId: string, bindingId?: string): string {
@@ -2185,6 +3427,10 @@ function bindingPath(workspaceId: string, projectId: string, bindingId?: string)
 function machinePath(workspaceId: string, projectId: string, identityId?: string): string {
   const base = `${projectPath(workspaceId, projectId)}/machine-identities`;
   return identityId ? `${base}/${encodeURIComponent(identityId)}` : base;
+}
+
+function workspaceRequestPath(workspaceId: string, changeRequestId: string): string {
+  return `${workspacePath(workspaceId)}/change-requests/${encodeURIComponent(changeRequestId)}`;
 }
 
 function workspacePath(workspaceId: string): string {

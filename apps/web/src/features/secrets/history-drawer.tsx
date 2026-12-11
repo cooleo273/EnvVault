@@ -274,12 +274,12 @@ export function HistoryDrawer({
                 </div>
               ) : null}
               {diff === 'too-large' ? (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   These values are too large to compare line by line here.
                 </p>
               ) : diff ? (
                 <pre
-                  className="max-h-60 overflow-auto rounded-sm border bg-surface p-2 font-mono text-xs"
+                  className="max-h-60 overflow-auto rounded-sm border bg-surface p-2 font-mono text-sm"
                   data-testid="version-diff"
                 >
                   {diff.map((line, index) => (
@@ -404,11 +404,11 @@ export function HistoryDrawer({
                       : ''}
                     {version.keyVersion !== null ? ` · key v${String(version.keyVersion)}` : ''}
                   </p>
-                  {version.changeReason ? <p className="text-xs">{version.changeReason}</p> : null}
+                  {version.changeReason ? <p className="text-sm">{version.changeReason}</p> : null}
                   {value !== undefined ? (
                     <code
                       data-testid="version-value"
-                      className="block max-h-40 overflow-auto rounded-sm bg-surface-muted px-1.5 py-1 font-mono text-xs break-all whitespace-pre-wrap"
+                      className="block max-h-40 overflow-auto rounded-sm bg-surface-muted px-1.5 py-1 font-mono text-sm break-all whitespace-pre-wrap"
                     >
                       {value === '' ? (
                         <span className="italic text-muted-foreground">(empty)</span>
@@ -422,7 +422,7 @@ export function HistoryDrawer({
             })}
           </ol>
           {loading ? (
-            <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderIcon
                 aria-hidden="true"
                 className="size-4 animate-spin motion-reduce:animate-none"

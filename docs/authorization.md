@@ -77,14 +77,16 @@ Creating a project makes the creator its **Project Admin**.
 
 ### Environment roles (granted per environment, ALLOW or DENY)
 
-| Role            | Permissions                                                         |
-| --------------- | ------------------------------------------------------------------- |
-| Metadata viewer | `environment:read`                                                  |
-| Maintainer      | `environment:read`, `environment:update`                            |
-| Deployer        | `environment:read`, `secret:list`, `environment:deploy`             |
-| Secret reader   | `environment:read`, `secret:list`, `secret:read`                    |
-| Secret writer   | plus `secret:write`, `secret:delete`, `change_request:create`       |
-| Approver        | `environment:read`, `secret:list`, `change_request:review` (future) |
+| Role            | Permissions                                                      |
+| --------------- | ---------------------------------------------------------------- |
+| Metadata viewer | `environment:read`                                               |
+| Maintainer      | `environment:read`, `environment:update`                         |
+| Deployer        | `environment:read`, `secret:list`, `environment:deploy`          |
+| Secret reader   | `environment:read`, `secret:list`, `secret:read`                 |
+| Secret writer   | plus `secret:write`, `secret:delete`, `change_request:create`    |
+| Approver        | `environment:read`, `secret:list`, `change_request:review`       |
+| Change applier  | `environment:read`, `secret:list`, `change_request:apply`        |
+| Secret sharer   | `environment:read`, `secret:list`, `secret:read`, `secret:share` |
 
 Examples:
 
@@ -306,3 +308,166 @@ export, with the export rules (direct grants on protected environments). Refusal
 are audited as `integration.sync_refused`. Protected environments and Vercel
 Production also need an explicit confirmation in the request. See
 [integrations/vercel.md](integrations/vercel.md).
+
+## 13. Phase 5C: integration automation
+
+No new permissions and no catalog changes. Who can do what:
+
+| Action                                 | Requires                                                                                     |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| View summary, jobs, attempts, health   | `integration:read`                                                                           |
+| Drift report (reconciliation preview)  | `integration:read` and `secret:list` on the environment                                      |
+| Queue a job, retry a job               | `integration:manage`, a recent step up, `secret:read` and `secret:export` on the environment |
+| Cancel a job, delete a rule            | `integration:manage`                                                                         |
+| Create a rule, run it now              | `integration:manage`, a recent step up, and the access a run needs                           |
+| Edit a rule, request a policy          | `integration:manage` and a recent step up                                                    |
+| View approvals                         | `integration:read`, or `change_request:review` on that approval's environment                |
+| Approve                                | `change_request:review` on the environment and a recent step up; not the requester           |
+| Deny                                   | `change_request:review` on the environment; not the requester                                |
+| Withdraw an approval                   | `integration:manage`                                                                         |
+| Read own notifications and preferences | Signed in                                                                                    |
+
+Machine tokens are refused on all of these, like the rest of the integrations API.
+
+Background runs have no session, so they cannot rely on the request guard. A worker reads
+the initiator's membership, project role and grants from the database on every attempt and
+again before every batch, using the same `evaluateProjectAccess` and
+`evaluateEnvironmentPermissions` as the guard. Rules act as their creator, and audit events
+for rule runs have a SYSTEM actor with the rule id, while reads of values stay attributed to
+the creator. Step up cannot apply to a background run: it is taken when the job is created,
+and for rules when the rule is created or edited.
+
+Approval rules are in [integrations/automation.md](integrations/automation.md#3-protected-targets).
+Reusing `change_request:review` keeps one reviewer role: Environment Approver grants it on one
+environment, and Phase 6 can build on it. Project Admins hold it too, so on a protected
+environment another Project Admin can approve; separation comes from the requester check, which
+the database enforces as well.
+
+## 14. Phase 6: approvals, temporary access and sharing
+
+### Catalog changes
+
+| Change                                                           | Why                                                                                     |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| New permission `secret:share` (sensitive, data plane)            | Sharing a value is a different act from reading it                                      |
+| `secret:share` added to **Project Admin**                        | Admins already read and export; on protected environments it still needs a direct grant |
+| New environment role **Change applier** (`environment-releaser`) | Applies approved requests without being able to write, review or read values            |
+| New environment role **Secret sharer** (`environment-sharer`)    | Reads and shares on one environment                                                     |
+
+No other built in role changed. Developer, Viewer and Deployment Operator hold neither
+`secret:share` nor `change_request:apply`. `catalog.test.ts` pins this. Existing workspaces
+receive the new roles and the Project Admin change when `pnpm db:sync-catalog` runs.
+
+`secret:share` and `change_request:apply` join the data plane set: on a protected environment
+they are never inherited from a project or workspace role and need a direct environment grant.
+`change_request:create` and `change_request:review` stay outside it, as in Phase 5C.
+
+### Who can do what
+
+| Action                                    | Requires                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Open a change request                     | `change_request:create` on the environment                                                     |
+| See a request, comment on it              | `environment:read` on its environment (the request is absent otherwise)                        |
+| Edit, submit a request                    | Being its requester                                                                            |
+| Cancel a request                          | Being its requester, or able to review it                                                      |
+| Approve or reject                         | `change_request:review` on the environment; not the requester                                  |
+| Decide an access request                  | `access_policy:manage`, plus `environment:protect` when protected; not the requester           |
+| Apply                                     | `change_request:apply` on the environment; a recent step up when protected                     |
+| Write directly                            | As before, unless the environment is protected and asks for reviewers: then nobody             |
+| Grant temporary access                    | `access_policy:manage`, plus `environment:protect` when protected; not to oneself              |
+| Ask for temporary access                  | `environment:read`                                                                             |
+| Revoke temporary access                   | The holder, or whoever could grant it                                                          |
+| Share a value                             | `secret:read` and `secret:share`; step up when protected; step up always for an anonymous link |
+| Revoke a share                            | Its creator, or `access_policy:manage` on the environment                                      |
+| Retrieve a share                          | Being the named recipient (or holding the link), while the creator still has both permissions  |
+| Approval inbox, temporary access overview | Workspace membership; rows are limited to environments the caller can see                      |
+
+### Decisions
+
+1. **Role never replaces review.** The direct write gate has no role exception. The executor
+   writes with the authority of the verified approvals, marked by the request id, and the gate
+   accepts only that.
+2. **Applying is separated from reviewing.** A project admin inherits review on a protected
+   environment but not apply, cannot approve their own request, and cannot write directly.
+3. **Approvals are rechecked at apply.** Each counted approval must come from someone who can
+   still review, so removing a reviewer's access also removes their pending approvals.
+4. **Temporary access is a grant.** The evaluation code did not change. DENY wins, expiry is
+   read on every request, and protected environments count only direct grants.
+5. **A share is not access.** It carries one value and depends on its creator's standing at
+   the moment of every retrieval.
+6. **Missing and forbidden look the same.** Requests, grants and shares outside the caller's
+   view answer `404`; every dead share answers `404 SHARE_NOT_AVAILABLE`.
+
+Machine tokens and CLI tokens are refused on all Phase 6 routes.
+
+## 15. Phase 7: lifecycle, rotation and security alerts
+
+### Catalog changes
+
+| Change                                                              | Why                                                                           |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| New permission `security_alert:manage` (workspace)                  | Acting on an alert is a different act from reading the audit log              |
+| `security_alert:manage` added to workspace **Owner** and **Admin**  | They already hold `audit:read` and administer the workspace                   |
+| `secret:rotate` added to **Project Admin**                          | Admins already write; on protected environments it still needs a direct grant |
+| New environment role **Credential rotator** (`environment-rotator`) | Rotates on one environment without being able to read, write or export values |
+
+No other built in role changed. Developer, Viewer and Deployment Operator hold neither
+`secret:rotate` nor `security_alert:manage`, and `catalog.test.ts` pins this. Existing
+workspaces receive the changes when `pnpm db:sync-catalog` runs.
+
+`secret:rotate` is in the data plane set: on a protected environment it is never inherited
+from a project or workspace role. `rotation_policy:manage` is a project permission and was
+already held by Project Admin.
+
+### Who can do what
+
+| Action                                      | Requires                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| See lifecycle status, policies, rotations   | `secret:list` on the environment                                         |
+| Create, change, delete or pause a policy    | `rotation_policy:manage` on the project                                  |
+| Turn on automatic rotation                  | The above and `secret:rotate` on the environment                         |
+| Request, cancel or retry a managed rotation | `secret:rotate`; step up when protected                                  |
+| The same for a manual rotation              | `secret:rotate` and `secret:write`, because the person chooses the value |
+| Rotate with deployment targets              | Also `secret:read` and `secret:export`                                   |
+| Verify a credential                         | `secret:rotate`; step up when protected and a check exists               |
+| Approve a rotation                          | `change_request:review` on the environment; not the requester            |
+| Read alerts, summary and detection rules    | `audit:read` on the workspace                                            |
+| Acknowledge, resolve, assign, change a rule | `audit:read` and `security_alert:manage`                                 |
+
+### Decisions
+
+1. **Rotating is not reading.** `secret:rotate` returns no value on any route. A person who
+   holds only that permission cannot reveal the secret before or after a rotation, and needs
+   `secret:write` as well to supply a value of their own choosing.
+2. **Background work has no authority of its own.** The worker acts as the requester (or, for
+   a schedule, as the person who last edited the policy) with that person's access read again
+   at the start of every attempt. Access removed while a rotation waited stops it.
+3. **A schedule is not a reviewer.** On a protected environment a scheduled rotation always
+   waits for approval, and the worker verifies the approved change request itself instead of
+   trusting the rotation's status.
+4. **Automatic rotation is opt in and personal.** It is off by default, and turning it on
+   takes `secret:rotate`, because rotations will then run in that person's name.
+5. **Synchronisation keeps its own rules.** A rotation sends values only to targets listed
+   on the policy, in the requester's name, through the Phase 5B and 5C checks.
+6. **Alerts follow the audit log.** Whoever may read the workspace audit log may read alerts.
+   Changing them is a separate permission. Alerts of another workspace answer `404`.
+
+Machine tokens and CLI tokens are refused on all Phase 7 routes.
+
+## 16. Workspace key permissions
+
+Two workspace permissions cover the key that protects a workspace
+([design/key-management.md](design/key-management.md), section 9).
+
+| Permission             | Built in roles   | Allows                                                                              |
+| ---------------------- | ---------------- | ----------------------------------------------------------------------------------- |
+| `workspace_key:read`   | `owner`, `admin` | Seeing which key provider protects the workspace, its health and migration progress |
+| `workspace_key:manage` | `owner`          | Proposing and approving a change of that key, including a customer managed key      |
+
+1. Neither permission reveals a credential, a key or a value.
+2. `workspace_key:manage` is marked sensitive and is not given to `admin`: whoever changes
+   the key decides who can unwrap every value in the workspace. A custom role can include it
+   deliberately.
+3. Existing workspaces receive both through `pnpm db:sync-catalog`. That command writes to
+   the database, so it prints the database host and refuses any host that is not this
+   machine unless `--database-host <host>` matches it exactly.

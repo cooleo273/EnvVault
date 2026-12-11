@@ -98,6 +98,79 @@ managed with `listOidcTrustBindings`, `createOidcTrustBinding`,
 `previewSync`, `runSync` and `syncJobs` (people only). `runSync` is never
 retried automatically; see [integrations/vercel.md](integrations/vercel.md).
 
+### Integration automation
+
+`integrationSummary`, `createSyncJob`, `listSyncJobs`, `syncJob`, `syncJobAttempts`,
+`cancelSyncJob`, `retrySyncJob`, `reconcilePreview`, `integrationHealth`, `automationRules`,
+`automationRule`, `createAutomationRule`, `updateAutomationRule`, `deleteAutomationRule`,
+`runAutomationRule`, `requestAutomationPolicy`, `integrationApprovals`, `integrationApproval`,
+`approveIntegration`, `denyIntegration`, `cancelIntegrationApproval`, `notifications`,
+`markNotificationRead`, `markAllNotificationsRead`, `notificationPreferences` and
+`updateNotificationPreferences`. `createSyncJob` returns at once: read `status`, then poll
+`syncJob`. A job can report new statuses such as `RETRY_SCHEDULED`, so older SDK builds that
+validate the status strictly need upgrading. See
+[integrations/sync-engine.md](integrations/sync-engine.md).
+
+### Approvals, temporary access and sharing
+
+`createChangeRequest`, `changeRequestReviewers`, `changeRequests`, `changeRequest`,
+`updateChangeRequest`, `submitChangeRequest`, `cancelChangeRequest`, `approveChangeRequest`,
+`rejectChangeRequest`, `applyChangeRequest`, `setChangeRequestReviewers`,
+`changeRequestActivity`, `changeRequestComments`, `createChangeRequestComment`,
+`updateChangeRequestComment`, `deleteChangeRequestComment`, `resolveChangeRequestComment`,
+`reopenChangeRequestComment`, `approvalInbox`, `temporaryAccessOptions`, `grantTemporaryAccess`,
+`requestTemporaryAccess`, `revokeTemporaryAccess`, `temporaryAccess`, `createSecretShare`,
+`secretShares`, `secretShareRecipients`, `secretShare`, `revokeSecretShare`, `receivedShares`,
+`retrieveReceivedShare`, `inspectShareLink` and `retrieveShareLink`.
+
+```ts
+const request = await client.createChangeRequest(ws, project, env, {
+  kind: 'SECRET_CHANGE',
+  title: 'Rotate the gateway key',
+  items: [{ operation: 'UPDATE', secretId, expectedRevision: 3, value: next }],
+});
+const stamp = { revision: request.revision, proposalDigest: request.proposalDigest };
+await reviewer.approveChangeRequest(ws, project, request.id, stamp);
+const applied = await applier.applyChangeRequest(ws, project, request.id, stamp);
+if (applied.status !== 'APPLIED') console.error(applied.status, applied.outcome);
+```
+
+`applyChangeRequest` resolves for `APPLIED`, `CONFLICTED` and `FAILED` alike: read `status`.
+`retrieveReceivedShare` and `retrieveShareLink` return a plaintext value and use up a retrieval,
+so they are not repeated automatically; keep their result out of logs. `inspectShareLink` and
+`retrieveShareLink` without `{ authenticated: true }` send no credentials. These routes need a
+person's session, so the machine client and the Python SDK do not have them. See
+[collaboration/change-requests.md](collaboration/change-requests.md).
+
+Lifecycle, rotation and security monitoring (Phase 7):
+
+```ts
+await api.setLifecyclePolicy(ws, project, env, secretId, {
+  category: 'API_KEY',
+  expiresAt: '2027-03-01T00:00:00.000Z',
+  rotationIntervalDays: 90,
+});
+const plan = await api.previewRotation(ws, project, env, secretId);
+const rotation = await api.requestRotation(ws, project, env, secretId, {
+  value: replacement,
+  reason: 'Quarterly rotation',
+});
+if (rotation.status === 'AWAITING_APPROVAL') console.log(rotation.changeRequestId);
+const detail = await api.rotation(ws, project, env, rotation.id);
+const alerts = await api.securityAlerts(ws, { status: 'OPEN', severity: 'HIGH' });
+```
+
+`requestRotation` sends `value` only for a manual credential; no method returns a value.
+A rotation finishes in the background, so read `rotation()` again for its outcome. `PARTIAL`
+means the new value is stored and something after it did not finish; `NEEDS_ATTENTION` means
+`retryRotation` needs `{ acknowledgeExternalState: true }` after someone checked the provider.
+The other methods are `lifecycle`, `lifecycleSummary`, `rotationProviders`,
+`environmentLifecycle`, `lifecycleDefaults`, `updateLifecycleDefaults`, `secretLifecycle`,
+`deleteLifecyclePolicy`, `pauseRotationSchedule`, `resumeRotationSchedule`, `verifyCredential`,
+`secretRotations`, `rotations`, `cancelRotation`, `securityAlert`, `updateSecurityAlert`,
+`securitySummary`, `detectionRules` and `updateDetectionRule`. These routes need a person's
+session too. See [security/credential-rotation.md](security/credential-rotation.md).
+
 ## 3. People and the CLI
 
 ```ts
@@ -213,3 +286,33 @@ and registry are decided. To publish:
    (no tests), `README.md`, `CHANGELOG.md`, `package.json`.
 6. `npm publish --provenance` from CI with a scoped, short lived registry
    token. Never from a laptop, never with a token in the repository.
+
+## Workspace key change requests
+
+Requests about the workspace itself have no project and no environment. Their type is
+`WorkspaceChangeRequest`; `AnyChangeRequest` is the union with `ChangeRequest`, told apart by
+`kind`. `ChangeRequest` itself is unchanged.
+
+| Method                                                  | What it does                                                   |
+| ------------------------------------------------------- | -------------------------------------------------------------- |
+| `workspaceChangeRequests(workspaceId, query?)`          | Lists them, newest first                                       |
+| `workspaceChangeRequest(workspaceId, id)`               | One request: provider and settings, never a credential         |
+| `proposeWorkspaceKeyChange(workspaceId, input)`         | Proposes a change. Needs a recent password confirmation        |
+| `approveWorkspaceChangeRequest(workspaceId, id, stamp)` | Approves. The proposer cannot                                  |
+| `rejectWorkspaceChangeRequest(workspaceId, id, stamp)`  | Rejects                                                        |
+| `cancelWorkspaceChangeRequest(workspaceId, id)`         | Withdraws one that has not started, including during its delay |
+
+A credential in `input.settings` goes inward only. When `executeAfter` is set, nobody else
+could decide the request and it runs at that time unless it is cancelled.
+
+## Workspace encryption
+
+| Method                                 | What it does                                                                           |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `workspaceEncryption(workspaceId)`     | Provider, health, key versions and what is left to rewrap. Never a key or a credential |
+| `workspaceKeyProviders(workspaceId)`   | The providers this installation offers, and the current one                            |
+| `checkKeyProvider(workspaceId, input)` | Tries proposed settings and saves nothing. Answers with a category                     |
+| `rotateWorkspaceKey(workspaceId)`      | A new version of the workspace key under its current provider                          |
+
+Changing the provider is not a method here: it is `proposeWorkspaceKeyChange`, a change
+request that someone else approves.
