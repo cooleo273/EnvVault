@@ -82,29 +82,32 @@ export function ActivityPanel({
             {any ? (
               <>
                 <ActivityChart days={days} />
-                <table className="sr-only">
-                  <caption>Security activity per day</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Day</th>
-                      {ACTIVITY_SERIES.map((series) => (
-                        <th key={series.key} scope="col">
-                          {series.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {days.map((day) => (
-                      <tr key={day.day}>
-                        <th scope="row">{day.day}</th>
+                {/* A table ignores the clip of the screen reader class, so its wrapper carries it. */}
+                <div className="sr-only">
+                  <table>
+                    <caption>Security activity per day</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Day</th>
                         {ACTIVITY_SERIES.map((series) => (
-                          <td key={series.key}>{day[series.key]}</td>
+                          <th key={series.key} scope="col">
+                            {series.label}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {days.map((day) => (
+                        <tr key={day.day}>
+                          <th scope="row">{day.day}</th>
+                          {ACTIVITY_SERIES.map((series) => (
+                            <td key={series.key}>{day[series.key]}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </>
             ) : (
               <p className="py-6 text-sm text-muted-foreground">
