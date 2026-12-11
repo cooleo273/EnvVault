@@ -4221,8 +4221,8 @@ var require_util2 = __commonJS({
         request.headersList.append("origin", serializedOrigin, true);
       }
     }
-    function coarsenTime(timestamp4, crossOriginIsolatedCapability) {
-      return timestamp4;
+    function coarsenTime(timestamp5, crossOriginIsolatedCapability) {
+      return timestamp5;
     }
     function clampAndCoarsenConnectionTimingInfo(connectionTimingInfo, defaultStartTime, crossOriginIsolatedCapability) {
       if (!connectionTimingInfo?.startTime || connectionTimingInfo.startTime < defaultStartTime) {
@@ -11797,10 +11797,10 @@ var require_dns = __commonJS({
         return ip;
       }
       setRecords(origin, addresses) {
-        const timestamp4 = Date.now();
+        const timestamp5 = Date.now();
         const records = { records: { 4: null, 6: null } };
         for (const record2 of addresses) {
-          record2.timestamp = timestamp4;
+          record2.timestamp = timestamp5;
           if (typeof record2.ttl === "number") {
             record2.ttl = Math.min(record2.ttl, this.#maxTTL);
           } else {
@@ -42353,6 +42353,25 @@ var driftReportSchema = external_exports.object({
   /** Vercel never returns values, so equality can only be inferred from metadata. */
   limitations: external_exports.array(external_exports.string())
 });
+var workspaceDriftItemSchema = external_exports.object({
+  mappingId: external_exports.uuid(),
+  integrationId: external_exports.uuid(),
+  integrationName: external_exports.string(),
+  projectId: external_exports.uuid(),
+  projectName: external_exports.string(),
+  environmentId: external_exports.uuid(),
+  environmentName: external_exports.string(),
+  isProtected: external_exports.boolean(),
+  status: external_exports.enum(["DRIFTED", "TARGET_MISSING"]),
+  /** Variables that differ, summed over every kind of difference. */
+  differences: external_exports.number().int(),
+  checkedAt: timestamp
+}).strict();
+var workspaceDriftSchema = external_exports.object({
+  items: external_exports.array(workspaceDriftItemSchema),
+  /** Mappings the caller can see that have been checked at least once. */
+  checked: external_exports.number().int()
+}).strict();
 var capabilitiesSchema = external_exports.object({
   credentialHealthChecks: external_exports.boolean(),
   outboundSync: external_exports.boolean(),
@@ -42696,6 +42715,7 @@ var CHANGE_REQUEST_KINDS = [
   "ACCESS_GRANT",
   "SECRET_ROTATION"
 ];
+var WORKSPACE_REQUEST_KIND = "WORKSPACE_KEY_CHANGE";
 var SECRET_CHANGE_OPERATIONS = [
   "CREATE",
   "UPDATE",
@@ -42951,7 +42971,59 @@ var listChangeRequestsQuerySchema = paginationQuerySchema.extend({
   q: external_exports.string().trim().max(100).optional()
 });
 var changeRequestListSchema = paginatedSchema(changeRequestSummarySchema);
-var approvalInboxItemSchema = external_exports.object({
+var WORKSPACE_KEY_PROVIDERS = ["PLATFORM", "VAULT_TRANSIT"];
+var workspaceKeyProviderSchema = external_exports.enum(WORKSPACE_KEY_PROVIDERS);
+var createWorkspaceKeyChangeInputSchema = external_exports.object({
+  provider: workspaceKeyProviderSchema,
+  settings: external_exports.record(external_exports.string(), external_exports.unknown()).default({}),
+  reason: external_exports.string().trim().min(1, "Say why the key changes").max(500)
+}).strict();
+var workspaceChangeRequestSchema = external_exports.object({
+  id: external_exports.uuid(),
+  kind: external_exports.literal(WORKSPACE_REQUEST_KIND),
+  status: changeRequestStatusSchema,
+  title: external_exports.string(),
+  description: external_exports.string().nullable(),
+  revision: external_exports.number().int(),
+  proposalDigest: digest,
+  workspaceId: external_exports.uuid(),
+  project: external_exports.null(),
+  environment: external_exports.null(),
+  requestedBy: userRef3,
+  requiredApprovals: external_exports.number().int(),
+  approvals: external_exports.number().int(),
+  /** What is proposed: a provider and settings that are not secret. Never a credential. */
+  keyChange: external_exports.object({
+    provider: workspaceKeyProviderSchema,
+    settings: external_exports.record(external_exports.string(), external_exports.union([external_exports.string(), external_exports.number(), external_exports.boolean(), external_exports.null()]))
+  }),
+  /**
+   * Set when nobody else could decide: the change runs at this time unless
+   * it is cancelled, or someone who gained the permission decides first.
+   */
+  executeAfter: timestamp2.nullable(),
+  decisions: external_exports.array(changeDecisionSchema),
+  appliedBy: userRef3.nullable(),
+  outcome: external_exports.object({ code: external_exports.string().nullable(), message: external_exports.string().nullable() }).nullable(),
+  expiresAt: timestamp2.nullable(),
+  createdAt: timestamp2,
+  updatedAt: timestamp2,
+  submittedAt: timestamp2.nullable(),
+  appliedAt: timestamp2.nullable(),
+  closedAt: timestamp2.nullable(),
+  viewer: external_exports.object({
+    isRequester: external_exports.boolean(),
+    hasDecided: external_exports.boolean(),
+    canReview: external_exports.boolean(),
+    canCancel: external_exports.boolean()
+  })
+});
+var workspaceChangeRequestListSchema = paginatedSchema(workspaceChangeRequestSchema);
+var anyChangeRequestSchema = external_exports.discriminatedUnion("kind", [
+  changeRequestSchema,
+  workspaceChangeRequestSchema
+]);
+var environmentInboxItemSchema = external_exports.object({
   source: external_exports.enum(["change_request", "integration"]),
   id: external_exports.uuid(),
   title: external_exports.string(),
@@ -42969,6 +43041,15 @@ var approvalInboxItemSchema = external_exports.object({
   link: external_exports.string(),
   viewer: external_exports.object({ isRequester: external_exports.boolean(), canReview: external_exports.boolean() })
 });
+var workspaceInboxItemSchema = environmentInboxItemSchema.extend({
+  source: external_exports.literal("workspace_request"),
+  project: external_exports.null(),
+  environment: external_exports.null()
+});
+var approvalInboxItemSchema = external_exports.discriminatedUnion("source", [
+  environmentInboxItemSchema,
+  workspaceInboxItemSchema
+]);
 var approvalInboxQuerySchema = paginationQuerySchema.extend({
   view: changeRequestViewSchema.default("pending_review"),
   projectId: external_exports.uuid().optional(),
@@ -43301,7 +43382,10 @@ var ALERT_TYPES = [
   "machine.token_failures",
   "permissions.rapid_changes",
   "environment.protection_changed",
-  "integration.repeated_failures"
+  "integration.repeated_failures",
+  "encryption.provider_unavailable",
+  "encryption.key_access_denied",
+  "encryption.key_change_pending"
 ];
 var DETECTION_RULE_LIMITS = {
   minWindowMinutes: 1,
@@ -43698,6 +43782,117 @@ var securitySummarySchema = external_exports.object({
     bySeverity: external_exports.record(alertSeveritySchema, external_exports.number().int())
   }),
   generatedAt: timestamp3
+});
+
+// ../shared/dist/schemas/search.js
+var SEARCH_LIMITS = { minQuery: 2, maxQuery: 100, maxPerKind: 20 };
+var workspaceSearchQuerySchema = external_exports.object({
+  q: external_exports.string().trim().min(SEARCH_LIMITS.minQuery).max(SEARCH_LIMITS.maxQuery),
+  limit: external_exports.coerce.number().int().min(1).max(SEARCH_LIMITS.maxPerKind).default(8)
+}).strict();
+var projectHitSchema = external_exports.object({ projectId: external_exports.uuid(), name: external_exports.string() }).strict();
+var environmentHitSchema = external_exports.object({
+  environmentId: external_exports.uuid(),
+  name: external_exports.string(),
+  projectId: external_exports.uuid(),
+  projectName: external_exports.string(),
+  isProtected: external_exports.boolean()
+}).strict();
+var secretNameHitSchema = external_exports.object({
+  secretId: external_exports.uuid(),
+  key: external_exports.string(),
+  environmentId: external_exports.uuid(),
+  environmentName: external_exports.string(),
+  projectId: external_exports.uuid(),
+  projectName: external_exports.string(),
+  isProtected: external_exports.boolean()
+}).strict();
+var workspaceSearchSchema = external_exports.object({
+  projects: external_exports.array(projectHitSchema),
+  environments: external_exports.array(environmentHitSchema),
+  secrets: external_exports.array(secretNameHitSchema)
+}).strict();
+
+// ../shared/dist/schemas/encryption.js
+var NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+var PEM = /^-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----\s*$/;
+var vaultTransitSettingsSchema = external_exports.object({
+  address: external_exports.url({ protocol: /^https$/, error: "Use an https address" }).max(500).refine((value) => {
+    const url2 = new URL(value);
+    return url2.username === "" && url2.password === "" && url2.search === "" && url2.hash === "";
+  }, "Give the address only, without credentials, a query or a fragment").transform((value) => new URL(value).origin),
+  mount: external_exports.string().regex(NAME, "Use letters, digits, underscores and dashes").default("transit"),
+  keyName: external_exports.string().regex(NAME, "Use letters, digits, underscores and dashes"),
+  namespace: external_exports.string().trim().min(1).max(200).optional(),
+  /** One CA certificate in PEM form: the only trust anchor for this workspace's connection. */
+  caCertificate: external_exports.string().max(16384).regex(PEM, "Paste one certificate in PEM form").optional(),
+  approleMount: external_exports.string().regex(NAME).default("approle"),
+  roleId: external_exports.string().trim().min(1).max(200).optional(),
+  secretId: external_exports.string().min(1).max(1e3).optional(),
+  token: external_exports.string().min(1).max(1e3).optional()
+}).strict().superRefine((settings, ctx) => {
+  const approle = settings.roleId !== void 0 || settings.secretId !== void 0;
+  if (approle && settings.token !== void 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["token"],
+      message: "Use AppRole or a token, not both"
+    });
+  }
+  if (approle && (settings.roleId === void 0 || settings.secretId === void 0)) {
+    ctx.addIssue({
+      code: "custom",
+      path: [settings.roleId === void 0 ? "roleId" : "secretId"],
+      message: "AppRole needs a role id and a secret id"
+    });
+  }
+  if (!approle && settings.token === void 0) {
+    ctx.addIssue({ code: "custom", path: ["roleId"], message: "Give AppRole ids or a token" });
+  }
+});
+var publicKeySettingsSchema = external_exports.record(external_exports.string(), external_exports.union([external_exports.string(), external_exports.number(), external_exports.boolean(), external_exports.null()]));
+var timestamp4 = external_exports.iso.datetime();
+var workspaceEncryptionSchema = external_exports.object({
+  /** Whether values in this workspace are encrypted at all, and how. */
+  mode: external_exports.enum(["disabled", "keyring", "workspace_keys"]),
+  provider: workspaceKeyProviderSchema,
+  settings: publicKeySettingsSchema,
+  /** From the last use or check of the provider. */
+  status: external_exports.enum(["ACTIVE", "UNREACHABLE", "DENIED"]),
+  lastCheckedAt: timestamp4.nullable(),
+  lastErrorCode: external_exports.string().nullable(),
+  /** Versions of this workspace's key that are still in use. */
+  keyVersions: external_exports.number().int(),
+  activeKeyVersion: external_exports.number().int().nullable(),
+  /** Stored envelopes still wrapped by an older version of the workspace key. */
+  envelopesToRewrap: external_exports.number().int(),
+  /** While set, the wrappings under the previous provider are still kept. */
+  previousWrappingExpiresAt: timestamp4.nullable(),
+  /** A key change that is waiting or running, if any. */
+  openChangeRequestId: external_exports.uuid().nullable(),
+  can: external_exports.object({ manage: external_exports.boolean() })
+});
+var workspaceKeyProviderOptionSchema = external_exports.object({
+  provider: workspaceKeyProviderSchema,
+  name: external_exports.string(),
+  description: external_exports.string(),
+  available: external_exports.boolean(),
+  unavailableReason: external_exports.string().nullable(),
+  current: external_exports.boolean()
+});
+var workspaceKeyProviderOptionsSchema = external_exports.object({
+  items: external_exports.array(workspaceKeyProviderOptionSchema)
+});
+var checkKeyProviderInputSchema = external_exports.object({ provider: external_exports.literal("VAULT_TRANSIT"), settings: external_exports.record(external_exports.string(), external_exports.unknown()) }).strict();
+var keyProviderCheckSchema = external_exports.object({
+  ok: external_exports.boolean(),
+  reason: external_exports.enum(["SETTINGS", "UNREACHABLE", "ACCESS_DENIED"]).nullable(),
+  message: external_exports.string()
+});
+var rotateWorkspaceKeyResultSchema = external_exports.object({
+  activeKeyVersion: external_exports.number().int(),
+  rewrapped: external_exports.number().int(),
+  remaining: external_exports.number().int()
 });
 
 // ../sdk/dist/errors.js
@@ -44881,6 +45076,91 @@ var EnvVaultClient = class _EnvVaultClient {
       schema: changeRequestSchema
     });
   }
+  /* -------------------------------------------------------------------- search */
+  /**
+   * Projects, environments and variable names that contain the text, limited
+   * to what the caller may already list. Names only, never a value.
+   */
+  searchWorkspace(workspaceId, query) {
+    return this.request(`${workspacePath(workspaceId)}/search${toQuery(query)}`, {
+      schema: workspaceSearchSchema
+    });
+  }
+  /** Mappings whose last drift check found differences. Stored results: no provider is asked. */
+  workspaceDrift(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/drift`, { schema: workspaceDriftSchema });
+  }
+  /* ------------------------------------------------------ workspace encryption */
+  /** Which key provider protects the workspace and how it is doing. Never a key or a credential. */
+  workspaceEncryption(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/encryption`, {
+      schema: workspaceEncryptionSchema
+    });
+  }
+  workspaceKeyProviders(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/encryption/providers`, {
+      schema: workspaceKeyProviderOptionsSchema
+    });
+  }
+  /**
+   * Tries a key provider with proposed settings and saves nothing. The
+   * credential in the settings goes inward only; the answer is a category.
+   */
+  checkKeyProvider(workspaceId, input2) {
+    return this.request(`${workspacePath(workspaceId)}/encryption/check`, {
+      method: "POST",
+      body: input2,
+      schema: keyProviderCheckSchema
+    });
+  }
+  /** A new version of the workspace key under its current provider. */
+  rotateWorkspaceKey(workspaceId) {
+    return this.request(`${workspacePath(workspaceId)}/encryption/rotate`, {
+      method: "POST",
+      schema: rotateWorkspaceKeyResultSchema
+    });
+  }
+  /* ------------------------------------------------------ workspace requests */
+  /** Change requests about the workspace itself: changes of the key that protects it. */
+  workspaceChangeRequests(workspaceId, query = {}) {
+    return this.request(`${workspacePath(workspaceId)}/change-requests${toQuery(query)}`, {
+      schema: workspaceChangeRequestListSchema
+    });
+  }
+  workspaceChangeRequest(workspaceId, changeRequestId) {
+    return this.request(workspaceRequestPath(workspaceId, changeRequestId), {
+      schema: workspaceChangeRequestSchema
+    });
+  }
+  /**
+   * Proposes a change of the workspace key. Needs a recent password
+   * confirmation. A credential in `settings` goes inward only: it is stored
+   * encrypted and no response carries it.
+   */
+  proposeWorkspaceKeyChange(workspaceId, input2) {
+    return this.request(`${workspacePath(workspaceId)}/change-requests`, {
+      method: "POST",
+      body: input2,
+      schema: workspaceChangeRequestSchema
+    });
+  }
+  approveWorkspaceChangeRequest(workspaceId, changeRequestId, input2) {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, "approve", input2);
+  }
+  rejectWorkspaceChangeRequest(workspaceId, changeRequestId, input2) {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, "reject", input2);
+  }
+  /** Withdraws a request that has not started, including one waiting out its delay. */
+  cancelWorkspaceChangeRequest(workspaceId, changeRequestId) {
+    return this.workspaceRequestAction(workspaceId, changeRequestId, "cancel");
+  }
+  workspaceRequestAction(workspaceId, changeRequestId, action, body) {
+    return this.request(`${workspaceRequestPath(workspaceId, changeRequestId)}/${action}`, {
+      method: "POST",
+      body,
+      schema: workspaceChangeRequestSchema
+    });
+  }
   /* -------------------------------------------------------- temporary access */
   temporaryAccessOptions(workspaceId, projectId, environmentId) {
     return this.request(`${environmentPath(workspaceId, projectId, environmentId)}/temporary-access/options`, { schema: temporaryAccessOptionsSchema });
@@ -45409,6 +45689,9 @@ function machinePath(workspaceId, projectId, identityId) {
   const base = `${projectPath(workspaceId, projectId)}/machine-identities`;
   return identityId ? `${base}/${encodeURIComponent(identityId)}` : base;
 }
+function workspaceRequestPath(workspaceId, changeRequestId) {
+  return `${workspacePath(workspaceId)}/change-requests/${encodeURIComponent(changeRequestId)}`;
+}
 function workspacePath(workspaceId) {
   return `/workspaces/${encodeURIComponent(workspaceId)}`;
 }
@@ -45647,7 +45930,7 @@ function runCommand(program, args, options) {
 }
 
 // src/environment.ts
-var NAME = /^[A-Za-z_][A-Za-z0-9_]{0,255}$/;
+var NAME2 = /^[A-Za-z_][A-Za-z0-9_]{0,255}$/;
 var FORBIDDEN_PREFIXES = ["GITHUB_", "RUNNER_", "ACTIONS_", "INPUT_", "STATE_"];
 var RESERVED = /* @__PURE__ */ new Set([
   "PATH",
@@ -45696,7 +45979,7 @@ var EnvironmentPolicyError = class extends Error {
   }
 };
 function judgeName(name2) {
-  if (!NAME.test(name2)) return "invalid";
+  if (!NAME2.test(name2)) return "invalid";
   const upper = name2.toUpperCase();
   if (FORBIDDEN_PREFIXES.some((p) => upper.startsWith(p))) return "forbidden";
   if (RESERVED.has(upper) || RESERVED_PREFIXES.some((p) => upper.startsWith(p))) {
