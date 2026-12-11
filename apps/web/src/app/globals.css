@@ -5,8 +5,9 @@
  *
  * - Colours are OKLCH and semantic: components reference roles (background,
  *   border, status-danger, ...) never raw palette values.
- * - Themes: dark unless the person chose light; `.dark` on <html> (set by
- *   next-themes) switches every token.
+ * - Themes: the system theme until the person chooses; `.dark` on <html> (set
+ *   by next-themes) switches every token. A forced default makes next-themes
+ *   update on load, and React then renders a streamed page a second time.
  * - Tailwind utilities are generated from the @theme block below, e.g.
  *   `bg-surface`, `text-muted-foreground`, `h-header`, `h-control`, `shadow-overlay`.
  * - See src/design/tokens.ts for the typed counterparts (density, status...).
