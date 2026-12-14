@@ -1,0 +1,19 @@
+# Edge for the API host (compose.api-host.yml). Certificates come from
+# Let's Encrypt; http redirects to https; TLS 1.2 and 1.3 only.
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+	# Caddy replaces any X-Forwarded-For a client sends, so the address the API
+	# reads with TRUST_PROXY=true is the one Caddy saw.
+	reverse_proxy api:4000
+}
