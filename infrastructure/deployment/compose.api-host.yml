@@ -1,0 +1,77 @@
+# API host for the split topology: the web app runs on a separate platform
+# (docs/launch-free-tier.md) and this host carries only Caddy, the API and
+# Redis. PostgreSQL is Neon.
+#
+#   docker compose -f infrastructure/deployment/compose.api-host.yml --profile migrate run --rm migrate
+#   docker compose -f infrastructure/deployment/compose.api-host.yml up -d
+#
+# Unlike compose.production.yml, the API is reachable from the internet here
+# (through Caddy only), because the web server, the CLI and the SDKs all call
+# it from outside this host. Set TRUST_PROXY=true in env/api.env so rate limits
+# see the caller's address and not Caddy's.
+
+name: envvault-api
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  tmpfs: ['/tmp:size=64m,mode=1777']
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN must be set}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL must be set}
+    volumes:
+      - ./Caddyfile.api:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on: [api]
+
+  api:
+    <<: *hardening
+    image: ${API_IMAGE:-envvault-api}
+    env_file: ./env/api.env
+    volumes:
+      - /srv/envvault/keys:/run/envvault/keys:ro
+    networks: [edge, backend]
+    depends_on: [redis]
+    stop_grace_period: 30s
+
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    # The image's redis user, which owns the password file (mode 0400).
+    user: '999:999'
+    command:
+      [
+        'sh',
+        '-c',
+        'exec redis-server --appendonly no --save "" --requirepass "$$(cat /run/envvault/redis-password)"',
+      ]
+    volumes:
+      - /srv/envvault/redis-password:/run/envvault/redis-password:ro
+    networks: [backend]
+
+  migrate:
+    image: ${MIGRATE_IMAGE:-envvault-api-migrate}
+    env_file: ./env/migrate.env
+    networks: [backend]
+    profiles: [migrate]
+    restart: 'no'
+
+networks:
+  edge:
+  backend:
+
+volumes:
+  caddy-data:
+  caddy-config:
