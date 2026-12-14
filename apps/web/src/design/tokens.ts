@@ -9,7 +9,7 @@
  * variable, so these repeat `--background`; contrast.test.ts fails if they drift.
  */
 // eslint-disable-next-line envvault/no-hardcoded-colors
-export const THEME_COLORS = { light: '#fcfdfd', dark: '#0b0c0e' } as const;
+export const THEME_COLORS = { light: '#f9fafc', dark: '#08090e' } as const;
 
 /** Semantic status roles; each maps to `--status-<role>` (+ `-subtle`, `-border`). */
 export const STATUS_TONES = ['success', 'warning', 'danger', 'info', 'neutral'] as const;

@@ -1,3 +1,5 @@
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
 import type { Metadata, Viewport } from 'next';
 import { Toaster } from '@/components/feedback/toast';
 import { ThemeProvider } from '@/components/theme/theme';
@@ -23,7 +25,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // next-themes sets the theme class on <html> before hydration.
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      suppressHydrationWarning
+    >
       {/* Browser extensions (for example ColorZilla) add attributes to <body> before hydration. */}
       <body suppressHydrationWarning>
         <ThemeProvider>

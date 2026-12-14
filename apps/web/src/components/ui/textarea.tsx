@@ -6,7 +6,7 @@ function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
     <textarea
       data-slot="textarea"
       className={cn(
-        'focus-ring flex min-h-20 w-full min-w-0 rounded-md border border-input bg-surface px-3 py-2 text-sm shadow-xs transition-colors',
+        'focus-ring flex min-h-20 w-full min-w-0 rounded-md border border-input bg-surface px-3 py-2 text-sm transition-[border-color,box-shadow] hover:border-foreground/50',
         'placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
         'read-only:bg-surface-muted aria-invalid:border-danger',
         className,
@@ -22,7 +22,7 @@ function NativeSelect({ className, ...props }: React.ComponentProps<'select'>) {
     <select
       data-slot="select"
       className={cn(
-        'focus-ring flex h-control w-full min-w-0 rounded-md border border-input bg-surface px-2.5 text-sm shadow-xs transition-colors',
+        'select-chevron focus-ring flex h-control w-full min-w-0 shrink-0 cursor-pointer rounded-md border border-input bg-surface pl-3 text-sm transition-[border-color,box-shadow] hover:border-foreground/50',
         'disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger',
         className,
       )}

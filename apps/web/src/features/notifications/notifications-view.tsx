@@ -5,13 +5,16 @@ import type {
   NotificationList,
   NotificationPreference,
 } from '@envvault/shared';
+import { BellOff, CheckCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { EmptyState } from '@/components/feedback/states';
 import { notify } from '@/components/feedback/toast';
 import { Button } from '@/components/ui/button';
+import { SwitchField } from '@/components/ui/switch';
 import { utc } from '@/features/integrations/status';
+import { cn } from '@/lib/utils';
 import { markAllReadAction, markReadAction, savePreferencesAction } from './actions';
 
 const CATEGORIES: Record<NotificationCategory, string> = {
@@ -54,12 +57,17 @@ export function NotificationsView({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4">
-      <section aria-labelledby="notifications-heading" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h1 id="notifications-heading" className="text-lg font-semibold">
-            Notifications
-          </h1>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10">
+      <section aria-labelledby="notifications-heading" className="flex flex-col gap-4">
+        <div className="flex items-end justify-between gap-3 border-b pb-5">
+          <div className="flex flex-col gap-1">
+            <h1 id="notifications-heading" className="text-2xl font-semibold tracking-tight">
+              Notifications
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {list.unread > 0 ? `${String(list.unread)} unread` : 'You have read everything.'}
+            </p>
+          </div>
           {list.unread > 0 ? (
             <Button
               variant="outline"
@@ -70,76 +78,105 @@ export function NotificationsView({
                 });
               }}
             >
+              <CheckCheck aria-hidden="true" />
               Mark all read
             </Button>
           ) : null}
         </div>
         {list.items.length === 0 ? (
-          <EmptyState
-            title="Nothing yet"
-            description="Reviews, access changes, shares, rotations, alerts and integration events will appear here."
-          />
+          <div className="card-lit rounded-lg border bg-surface">
+            <EmptyState
+              icon={BellOff}
+              title="Nothing yet"
+              description="Reviews, access changes, shares, rotations, alerts and integration events will appear here."
+            />
+          </div>
         ) : (
-          <ul className="divide-y rounded-md border" aria-label="Notifications">
+          <ul
+            className="card-lit divide-y overflow-hidden rounded-lg border bg-surface"
+            aria-label="Notifications"
+          >
             {list.items.map((n) => (
-              <li key={n.id} className="flex flex-col gap-1 px-3 py-2 text-sm">
-                <span className={n.readAt ? 'text-muted-foreground' : 'font-medium'}>
-                  {isInternalPath(n.link) ? (
-                    <Link
-                      className="focus-ring underline"
-                      href={n.link}
-                      onClick={() => {
-                        void read(n.id);
-                      }}
-                    >
-                      {n.title}
-                    </Link>
-                  ) : (
-                    n.title
+              <li
+                key={n.id}
+                className={cn(
+                  'relative flex gap-3 px-4 py-3 text-sm transition-colors',
+                  n.readAt ? 'bg-surface-muted/60' : 'hover:bg-accent/40',
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'mt-1.5 size-2 shrink-0 rounded-full',
+                    n.readAt ? 'bg-border-strong' : 'bg-brand',
                   )}
+                />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className={n.readAt ? 'text-muted-foreground' : 'font-medium'}>
+                    {n.readAt ? null : <span className="sr-only">Unread: </span>}
+                    {isInternalPath(n.link) ? (
+                      <Link
+                        className="focus-ring rounded-sm underline decoration-border-strong underline-offset-4 hover:decoration-brand"
+                        href={n.link}
+                        onClick={() => {
+                          void read(n.id);
+                        }}
+                      >
+                        {n.title}
+                      </Link>
+                    ) : (
+                      n.title
+                    )}
+                  </span>
+                  {n.body ? <span className="text-sm text-muted-foreground">{n.body}</span> : null}
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {utc(n.createdAt)}
+                  </span>
                 </span>
-                {n.body ? <span className="text-sm text-muted-foreground">{n.body}</span> : null}
-                <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  {utc(n.createdAt)}
-                  {n.readAt ? null : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        void read(n.id);
-                      }}
-                    >
-                      Mark read
-                    </Button>
-                  )}
-                </span>
+                {n.readAt ? null : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => {
+                      void read(n.id);
+                    }}
+                  >
+                    Mark read
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </section>
-      <section aria-labelledby="preferences-heading" className="flex flex-col gap-2">
-        <h2 id="preferences-heading" className="text-base font-semibold">
-          Preferences
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          These control in app notifications. Email is not available yet.
-        </p>
-        <ul className="flex flex-col gap-2 text-sm">
-          {prefs.map((p) => (
-            <li key={p.category}>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+      <section aria-labelledby="preferences-heading" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 id="preferences-heading" className="text-base font-semibold">
+            Preferences
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            These control in app notifications. Email is not available yet.
+          </p>
+        </div>
+        <ul className="card-lit divide-y rounded-lg border bg-surface">
+          {prefs.map((p) => {
+            const [name = '', detail] = CATEGORIES[p.category].split(': ');
+            return (
+              <li key={p.category} className="px-4 py-3">
+                <SwitchField
                   checked={p.inApp}
-                  onChange={(e) => {
-                    void toggle(p.category, e.target.checked);
+                  onCheckedChange={(checked) => {
+                    void toggle(p.category, checked);
                   }}
+                  label={name}
+                  {...(detail
+                    ? { description: `${detail.charAt(0).toUpperCase()}${detail.slice(1)}` }
+                    : {})}
                 />
-                {CATEGORIES[p.category]}
-              </label>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       </section>
     </div>

@@ -65,16 +65,16 @@ function Panel<T>({ id, title, icon: Icon, data, href, clear, row, rowKey }: Pan
     <section
       aria-labelledby={id}
       data-testid={`overview-${id}`}
-      className="flex min-w-0 flex-col rounded-lg border bg-surface"
+      className="card-lit flex min-w-0 flex-col rounded-lg border bg-surface"
     >
       <div className="flex items-center gap-2 border-b px-4 py-3">
-        <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-brand" />
         <h2 id={id} className="text-sm font-semibold">
           {title}
         </h2>
         {data.kind === 'ready' ? (
           <span
-            className="rounded-sm bg-surface-muted px-1.5 text-xs text-muted-foreground tabular-nums"
+            className="rounded-sm border bg-surface-muted px-1.5 font-mono text-xs text-muted-foreground tabular-nums"
             data-testid={`overview-${id}-count`}
           >
             {data.total}

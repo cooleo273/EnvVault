@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { SearchInput } from '@/components/data/search-input';
 import { EmptyState } from '@/components/feedback/states';
@@ -16,6 +17,15 @@ const METHOD_TONES: Record<string, StatusTone> = {
   PUT: 'warning',
   PATCH: 'warning',
   DELETE: 'danger',
+};
+
+/** The method as colored text in the endpoint list, where a badge per row would be noise. */
+const METHOD_TEXT: Record<string, string> = {
+  GET: 'text-info',
+  POST: 'text-success',
+  PUT: 'text-warning',
+  PATCH: 'text-warning',
+  DELETE: 'text-danger',
 };
 
 const CALLERS: { value: string; label: string; description: string }[] = [
@@ -217,7 +227,7 @@ function OperationDetail({ operation }: { operation: Operation }) {
                 type="button"
                 role="tab"
                 aria-selected={index === example}
-                className="focus-ring rounded-md px-2 py-0.5 text-xs aria-selected:bg-secondary"
+                className="focus-ring rounded-md border border-transparent px-2 py-0.5 font-mono text-xs text-muted-foreground aria-selected:border-border-strong aria-selected:bg-accent aria-selected:text-foreground"
                 onClick={() => {
                   setExample(index);
                 }}
@@ -229,7 +239,7 @@ function OperationDetail({ operation }: { operation: Operation }) {
         </div>
         {current ? (
           <pre
-            className="overflow-x-auto rounded-md border bg-surface-muted p-3 font-mono text-xs"
+            className="overflow-x-auto rounded-md border bg-background p-4 font-mono text-xs leading-5"
             role="tabpanel"
           >
             <code>{current.code}</code>
@@ -335,29 +345,40 @@ export function ApiReference({ reference }: { reference: Reference }) {
           {groups.length === 0 ? (
             <EmptyState title="No endpoint matches" className="py-4" />
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="card-lit flex flex-col divide-y overflow-hidden rounded-lg border bg-surface">
               {groups.map(([tag, ops]) => (
                 <details
                   key={tag}
                   open={query !== '' || caller !== '' || ops.some((o) => o.id === selected)}
-                  className="rounded-md border"
+                  className="disclosure group"
                 >
-                  <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
-                    {tag} <span className="text-muted-foreground">({ops.length})</span>
+                  <summary className="focus-ring flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-medium select-none hover:bg-accent/60">
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+                    />
+                    <span className="min-w-0 flex-1 truncate">{tag}</span>
+                    <span className="rounded-sm border bg-surface-muted px-1.5 font-mono text-2xs text-muted-foreground tabular-nums">
+                      {ops.length}
+                    </span>
                   </summary>
-                  <ul className="flex flex-col pb-1">
+                  <ul className="flex flex-col border-t bg-surface-muted py-1">
                     {ops.map((op) => (
                       <li key={op.id}>
                         <button
                           type="button"
                           aria-current={op.id === selected ? 'true' : undefined}
-                          className="focus-ring flex w-full items-start gap-2 px-3 py-1.5 text-left text-xs hover:bg-accent aria-[current=true]:bg-secondary"
+                          className="focus-ring relative flex w-full items-start gap-2 px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=true]:bg-accent aria-[current=true]:text-foreground aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full aria-[current=true]:before:bg-brand"
                           onClick={() => {
                             selectOperation(op.id);
                           }}
                         >
-                          <span className="w-12 shrink-0 font-mono font-semibold">{op.method}</span>
-                          <span className="min-w-0 break-all">{op.summary}</span>
+                          <span
+                            className={`w-12 shrink-0 font-mono font-semibold ${METHOD_TEXT[op.method] ?? ''}`}
+                          >
+                            {op.method}
+                          </span>
+                          <span className="min-w-0 break-words">{op.summary}</span>
                         </button>
                       </li>
                     ))}
@@ -367,7 +388,7 @@ export function ApiReference({ reference }: { reference: Reference }) {
             </div>
           )}
         </nav>
-        <div className="min-w-0">
+        <div className="card-lit min-w-0 rounded-lg border bg-surface p-5 sm:p-6">
           {operation ? <OperationDetail key={operation.id} operation={operation} /> : null}
         </div>
       </div>
