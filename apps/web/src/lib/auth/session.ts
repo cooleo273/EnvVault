@@ -1,5 +1,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { cache } from 'react';
 import { getAuth } from './server';
 
@@ -16,6 +17,9 @@ export interface SessionUser {
  * signed token on every call and makes all authorization decisions.
  */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  // The catch below would also swallow the signal that makes Next.js render a
+  // page per request, leaving a signed out copy built once and served to all.
+  await connection();
   let data;
   try {
     ({ data } = await getAuth().getSession());
