@@ -7,6 +7,10 @@ set -eu
 umask 077
 
 KEYS=/run/envvault/keys
+# The umask above would leave the parent closed to the service user, who then
+# could not reach its own key directory.
+mkdir -p /run/envvault
+chmod 0711 /run/envvault
 mkdir -p "$KEYS"
 for name in keyring.json integrity.json; do
   if [ -f "/etc/secrets/$name" ]; then
