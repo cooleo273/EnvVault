@@ -51,6 +51,20 @@ export function SiteHeader({ signedIn = false }: { signedIn?: boolean }) {
           )}
         </nav>
       </div>
+      <nav aria-label="Sections" className="border-t md:hidden">
+        <ul className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-2 text-sm">
+          {NAV_ITEMS.map((item) => (
+            <li key={item.href} className="shrink-0">
+              <a
+                href={item.href}
+                className="focus-ring block rounded-md px-3 py-2.5 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </header>
   );
 }

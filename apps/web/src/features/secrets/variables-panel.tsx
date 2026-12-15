@@ -24,6 +24,7 @@ import {
   Type,
   WrapText,
 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { type DataTableColumn, DataTable } from '@/components/data/data-table';
@@ -635,6 +636,31 @@ export function VariablesPanel({
             setExporting(true);
           }}
         />
+      ) : null}
+
+      {isProtected && !canReveal && !canWrite && !archived ? (
+        <div
+          role="note"
+          data-testid="protected-no-access"
+          className="rounded-md border border-warning-border bg-warning-subtle px-4 py-3 text-sm"
+        >
+          <p className="font-medium">You cannot read or add values here yet</p>
+          <p className="mt-1 text-pretty text-muted-foreground">
+            A protected environment never passes on access to values, not even to an owner. Someone
+            else who manages access has to grant it to you, and nobody can grant it to themselves.
+          </p>
+          <p className="mt-1 text-pretty text-muted-foreground">
+            Working alone? Keep values in an environment that is not protected, or remove protection
+            in{' '}
+            <Link
+              href={`/workspaces/${workspaceId}/projects/${projectId}/environments/${environmentId}/settings`}
+              className="focus-ring rounded-sm font-medium text-foreground underline underline-offset-2"
+            >
+              this environment&apos;s settings
+            </Link>
+            , which asks for your password.
+          </p>
+        </div>
       ) : null}
 
       {missingKeys.length > 0 && status === 'active' && canWrite ? (

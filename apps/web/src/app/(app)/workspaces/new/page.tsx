@@ -9,7 +9,7 @@ export default function NewWorkspacePage() {
     <>
       <PageHeader
         title="New workspace"
-        description="You will be the owner. Projects, members and encryption keys are isolated per workspace."
+        description="You will be the owner. Projects and members are isolated per workspace."
         breadcrumbs={[{ label: 'Workspaces', href: '/workspaces' }, { label: 'New workspace' }]}
       />
       <div className="max-w-xl rounded-lg border bg-surface p-5">

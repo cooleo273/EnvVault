@@ -46,7 +46,7 @@ const FEATURES: Feature[] = [
     icon: LockKeyhole,
     title: 'Envelope encryption',
     description:
-      'Every value gets its own data key. Data keys are wrapped by a workspace key, and that key by a root key that never leaves its provider.',
+      'Every value gets its own data key, wrapped by a platform key kept outside the database. Rotating that key never rewrites a stored value.',
   },
   {
     icon: CheckCheck,
@@ -83,18 +83,17 @@ const FEATURES: Feature[] = [
 
 const KEY_CHAIN = [
   {
-    name: 'Root key',
-    where: 'OpenBao Transit, or your own Vault',
-    note: 'Never leaves the provider',
+    name: 'Platform key',
+    where: 'A key file on the API host',
+    note: 'Never stored in the database',
   },
-  { name: 'Workspace key', where: 'Wrapped by the root key', note: 'One per workspace' },
-  { name: 'Data key', where: 'Wrapped by the workspace key', note: 'One per secret version' },
+  { name: 'Data key', where: 'Wrapped by the platform key', note: 'One per secret version' },
   { name: 'Secret value', where: 'AES-256-GCM ciphertext', note: 'Bound to its exact location' },
 ];
 
 const SECURITY_PRINCIPLES = [
   'Values are encrypted before they are stored. Plaintext is never persisted.',
-  'If the key provider is down, sealed or revoked, reveals fail. There is no fallback key.',
+  'If the platform key cannot be loaded, reveals fail. There is no fallback key.',
   'Values, credentials and request bodies are never written to logs.',
   'The browser is untrusted. Every permission is decided by the API.',
   'Sensitive actions ask for your password again before they run.',
@@ -103,8 +102,8 @@ const SECURITY_PRINCIPLES = [
 const EXAMPLE_VARIABLES = [
   { key: 'DATABASE_URL', type: 'Secret', masked: true, age: '2 d' },
   { key: 'STRIPE_SECRET_KEY', type: 'Secret', masked: true, age: '5 d' },
-  { key: 'LOG_LEVEL', type: 'Config', value: 'info', age: '3 w' },
-  { key: 'FEATURE_NEW_CHECKOUT', type: 'Flag', value: 'true', age: '1 h' },
+  { key: 'LOG_LEVEL', type: 'String', value: 'info', age: '3 w' },
+  { key: 'FEATURE_NEW_CHECKOUT', type: 'Boolean', value: 'true', age: '1 h' },
   { key: 'SENTRY_DSN', type: 'Secret', masked: true, age: '2 mo' },
 ];
 
@@ -257,7 +256,7 @@ export function HomeContent({ signedIn = false }: { signedIn?: boolean }) {
               aria-hidden="true"
               className="size-1.5 animate-pulse-soft rounded-full bg-success"
             />
-            Envelope encryption with your own key
+            Envelope encryption, one key per value
           </p>
           <h1
             id="hero-heading"
@@ -275,6 +274,10 @@ export function HomeContent({ signedIn = false }: { signedIn?: boolean }) {
               <a href="#security">How it is secured</a>
             </Button>
           </div>
+          <p className="max-w-xl animate-rise text-sm text-pretty text-muted-foreground">
+            Free public beta with no uptime guarantee. Keep a copy of anything you could not afford
+            to lose.
+          </p>
         </div>
         <div className="relative mx-auto w-full max-w-5xl animate-rise px-4 pb-20 text-left sm:px-6">
           <ProductPreview />
@@ -369,8 +372,9 @@ export function HomeContent({ signedIn = false }: { signedIn?: boolean }) {
               <div className="flex items-start gap-3 rounded-lg border bg-surface p-4">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand" />
                 <p className="text-sm text-pretty text-muted-foreground">
-                  Bring your own key: point a workspace at a Transit key in your own Vault or
-                  OpenBao. Revoke it there and EnvVault can no longer read that workspace.
+                  Not switched on in this beta: a separate key for each workspace, and bringing your
+                  own key from a Vault or OpenBao you run. Both are built and tested. Today the
+                  operator of this service holds the platform key.
                 </p>
               </div>
             </div>

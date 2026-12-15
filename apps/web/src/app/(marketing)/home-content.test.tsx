@@ -20,14 +20,13 @@ describe('HomeContent', () => {
     }
   });
 
-  it('lists the key hierarchy from the root key down to the value', () => {
+  it('lists the key hierarchy from the platform key down to the value', () => {
     render(<HomeContent />);
     const chain = within(screen.getByRole('list', { name: 'Key hierarchy' })).getAllByRole(
       'listitem',
     );
     expect(chain.map((item) => item.querySelector('p')?.textContent)).toEqual([
-      'Root key',
-      'Workspace key',
+      'Platform key',
       'Data key',
       'Secret value',
     ]);
