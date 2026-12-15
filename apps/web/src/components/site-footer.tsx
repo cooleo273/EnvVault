@@ -94,6 +94,9 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
           <Link href="/terms" className="focus-ring rounded-sm hover:text-brand">
             Terms
           </Link>
+          <Link href="/contact" className="focus-ring rounded-sm hover:text-brand">
+            Contact
+          </Link>
         </p>
         <p className="flex items-center gap-2">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />

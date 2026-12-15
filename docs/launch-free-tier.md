@@ -256,6 +256,18 @@ Environment variables, Production scope only:
 
 `API_INTERNAL_URL` stays unset: the web server reaches the API at its public address.
 
+The contact page shows its form only when these two are also set. Without them it says the
+form is not switched on.
+
+| Variable           | Value                                                        | Secret |
+| ------------------ | ------------------------------------------------------------ | ------ |
+| `RESEND_API_KEY`   | API key from a free Resend account, sending access only      | Yes    |
+| `CONTACT_EMAIL_TO` | Address that receives the messages; never shown to a visitor | Yes    |
+
+No sending domain is verified, so messages leave from Resend's shared test sender, which
+delivers only to the address that owns the Resend account. `CONTACT_EMAIL_TO` must be that
+address. The free plan allows 100 emails a day (checked 2026-12-15).
+
 Then, in the Neon console, add `https://<name>.vercel.app` to the trusted domains of Neon
 Auth on the production branch. Sign up and password reset fail until this is done.
 

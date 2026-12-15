@@ -45,13 +45,13 @@ const SECTIONS: LegalSection[] = [
   {
     heading: 'Email',
     paragraphs: [
-      'Your email address is used to verify your account, to reset your password and to deliver invitations you are sent. There is no newsletter.',
+      'Your email address is used to verify your account, to reset your password and to deliver invitations you are sent. There is no newsletter. A message sent through the contact page is delivered by Resend, an email service, and is used only to reply to you.',
     ],
   },
   {
     heading: 'Keeping and deleting',
     paragraphs: [
-      'You can delete the variables you stored at any time. Deleting your whole account is not available from the application yet. Audit log entries are kept so that the history of a workspace cannot be rewritten.',
+      'You can delete the variables you stored at any time. To have your whole account and its data deleted, ask through the contact page. Audit log entries are kept so that the history of a workspace cannot be rewritten.',
       'This is a beta with no guarantee of durability. The service may be reset or closed, and its data deleted with it.',
     ],
   },
