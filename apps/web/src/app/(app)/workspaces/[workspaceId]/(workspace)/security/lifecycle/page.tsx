@@ -32,7 +32,9 @@ export default async function LifecyclePage({
       .then((found) => found.items.map((p) => ({ id: p.id, name: p.name })))
       .catch(() => []),
     withApi((api) => api.rotationProviders(workspaceId))
-      .then((found) => found.items.map((p) => ({ key: p.key, name: p.name })))
+      .then((found) =>
+        found.items.map((p) => ({ key: p.key, name: p.name, available: p.available })),
+      )
       .catch(() => []),
     query.projectId
       ? withApi((api) =>

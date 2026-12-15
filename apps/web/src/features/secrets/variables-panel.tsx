@@ -653,7 +653,7 @@ export function VariablesPanel({
             Working alone? Keep values in an environment that is not protected, or remove protection
             in{' '}
             <Link
-              href={`/workspaces/${workspaceId}/projects/${projectId}/environments/${environmentId}/settings`}
+              href={`/workspaces/${workspaceId}/projects/${projectId}/environments/${environmentId}/settings#protection`}
               className="focus-ring rounded-sm font-medium text-foreground underline underline-offset-2"
             >
               this environment&apos;s settings
