@@ -86,7 +86,15 @@ export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
       </div>
 
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 pb-6 font-mono text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p>EnvVault: secrets and configuration management.</p>
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>EnvVault: secrets and configuration management.</span>
+          <Link href="/privacy" className="focus-ring rounded-sm hover:text-brand">
+            Privacy
+          </Link>
+          <Link href="/terms" className="focus-ring rounded-sm hover:text-brand">
+            Terms
+          </Link>
+        </p>
         <p className="flex items-center gap-2">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
           Early development preview. Not yet ready for production secrets.
