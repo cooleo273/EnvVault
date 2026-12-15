@@ -41,14 +41,16 @@ export default async function ProfileSettingsPage() {
         <AppearanceSettings />
       </SettingsSection>
 
-      <SettingsSection id="developer" title="Developer">
-        <Link
-          href="/design-system"
-          className="focus-ring rounded-sm text-sm text-brand hover:underline"
-        >
-          Open the design system reference
-        </Link>
-      </SettingsSection>
+      {process.env.NODE_ENV === 'development' ? (
+        <SettingsSection id="developer" title="Developer">
+          <Link
+            href="/design-system"
+            className="focus-ring rounded-sm text-sm text-brand hover:underline"
+          >
+            Open the design system reference
+          </Link>
+        </SettingsSection>
+      ) : null}
     </>
   );
 }

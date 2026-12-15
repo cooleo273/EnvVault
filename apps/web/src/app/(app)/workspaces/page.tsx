@@ -30,7 +30,7 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: S
     <>
       <PageHeader
         title="Workspaces"
-        description="Each workspace is an isolated tenant with its own projects, members, roles and encryption keys."
+        description="Each workspace is an isolated tenant with its own projects, members and roles."
         breadcrumbs={[{ label: 'Overview', href: '/dashboard' }, { label: 'Workspaces' }]}
         actions={
           <Button asChild>

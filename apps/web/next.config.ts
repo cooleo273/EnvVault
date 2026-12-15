@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
     return Promise.resolve([
       // Account settings index (an HTTP redirect, before any streaming).
       { source: '/settings', destination: '/settings/profile', permanent: false },
+      { source: '/developers', destination: '/developers/api', permanent: false },
       ...[
         ['/auth/sign-in', '/login'],
         ['/auth/sign-up', '/signup'],

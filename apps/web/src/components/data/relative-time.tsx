@@ -5,9 +5,12 @@ import { useSyncExternalStore } from 'react';
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 const absolute = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
 const MINUTE = 60_000;
+const CLOCK_SKEW_MINUTES = 2;
 
 export function ago(iso: string, now: number): string {
   const minutes = Math.round((new Date(iso).getTime() - now) / MINUTE);
+  // A save stamped by the server a moment ahead of this clock is not in the future.
+  if (minutes > 0 && minutes <= CLOCK_SKEW_MINUTES) return 'just now';
   if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
   const hours = Math.round(minutes / 60);
   if (Math.abs(hours) < 24) return relative.format(hours, 'hour');

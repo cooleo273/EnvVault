@@ -83,7 +83,7 @@ export interface LifecycleDashboardProps {
   projects: readonly { id: string; name: string }[];
   /** Environments of the chosen project; empty until one is chosen. */
   environments: readonly { id: string; name: string }[];
-  providers: readonly { key: string; name: string }[];
+  providers: readonly { key: string; name: string; available?: boolean }[];
   /** Server time the page was built at, so day counts match on both sides of hydration. */
   now: string;
 }
@@ -389,11 +389,13 @@ export function LifecycleDashboard({
                   }}
                 >
                   <option value="">All providers</option>
-                  {providers.map((provider) => (
-                    <option key={provider.key} value={provider.key}>
-                      {provider.name}
-                    </option>
-                  ))}
+                  {providers
+                    .filter((provider) => provider.available !== false)
+                    .map((provider) => (
+                      <option key={provider.key} value={provider.key}>
+                        {provider.name}
+                      </option>
+                    ))}
                 </NativeSelect>
               ) : null}
               <label className="flex items-center gap-2 text-sm">

@@ -22,7 +22,7 @@ const MEMBER: FooterLink[] = [
 ];
 
 /** What a stored value passes through, written the way a shell pipeline reads. */
-const PIPELINE = ['value', 'data key', 'workspace key', 'root key'];
+const PIPELINE = ['value', 'data key', 'platform key'];
 
 function Column({ title, links }: { title: string; links: FooterLink[] }) {
   return (
