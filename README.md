@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/envvault-logo-horizontal-dark.svg">
+  <img src="apps/web/public/brand/envvault-logo-horizontal.svg" alt="EnvVault" height="64">
+</picture>
+
 # EnvVault
 
 A centralized environment variable and secrets management platform for developers,

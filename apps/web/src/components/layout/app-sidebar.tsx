@@ -72,7 +72,7 @@ export function AppSidebar({
           {...(onNavigate ? { onClick: onNavigate } : {})}
           className="focus-ring rounded-md text-sm"
         >
-          <Logo className="[&>svg]:size-6" />
+          <Logo className="h-7" />
         </Link>
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto p-3">

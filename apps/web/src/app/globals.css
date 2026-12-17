@@ -153,7 +153,18 @@
 
   /* The solid brand fill, the same in both themes. White text on it passes 4.5 to 1. */
   --brand-solid: oklch(0.5 0.24 277);
-  --brand-solid-2: oklch(0.55 0.2 250);
+
+  /* The logo artwork, as supplied in public/brand. Only components/brand/logo.tsx uses these. */
+  --logo-navy-light: #0f3d7a;
+  --logo-navy: #0b1e3f;
+  --logo-teal-deep: #0a4a5a;
+  --logo-teal: #0fa3a3;
+  --logo-bracket: #ffffff;
+  --logo-key: #3cf0a0;
+  --logo-outline: transparent;
+  --logo-env: #1e293b;
+  --logo-vault: #0f3d7a;
+
   /* Soft light behind a hero or a highlighted card. Decoration only, never behind small text alone. */
   --glow: oklch(0.5 0.24 277 / 0.14);
   --grid-line: oklch(0.2 0.02 275 / 0.06);
@@ -212,6 +223,9 @@
   --brand: oklch(0.76 0.14 280);
   --brand-foreground: oklch(0.16 0.03 280);
   --ring: oklch(0.7 0.17 280);
+  --logo-outline: #14b8a6;
+  --logo-env: #e2e8f0;
+  --logo-vault: #5eead4;
   --destructive: oklch(0.57 0.19 25);
   --destructive-foreground: oklch(0.985 0.005 25);
 
@@ -390,7 +404,6 @@
   --color-drift-unchanged-border: var(--drift-unchanged-border);
   --color-favorite: var(--favorite);
   --color-brand-solid: var(--brand-solid);
-  --color-brand-solid-2: var(--brand-solid-2);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
