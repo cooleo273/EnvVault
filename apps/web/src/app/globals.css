@@ -14,6 +14,14 @@
  */
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* The collapsed sidebar, at the width (`lg`) where it is fixed. The drawer below that never collapses. */
+@custom-variant rail {
+  @media (width >= 64rem) {
+    &:where([data-sidebar='collapsed'] *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   /* Surfaces */
@@ -191,6 +199,7 @@
   /* Sizes (exposed as spacing utilities in @theme below) */
   --size-header: 3.5rem;
   --size-sidebar: 15rem;
+  --size-sidebar-rail: 3.5rem;
   --size-control-sm: 2rem;
   --size-control: 2.25rem;
   --size-control-lg: 2.5rem;
@@ -429,6 +438,7 @@
   /* Layout and control sizing (generate h-*, w-*, min-h-* ... utilities) */
   --spacing-header: var(--size-header);
   --spacing-sidebar: var(--size-sidebar);
+  --spacing-sidebar-rail: var(--size-sidebar-rail);
   --spacing-control-sm: var(--size-control-sm);
   --spacing-control: var(--size-control);
   --spacing-control-lg: var(--size-control-lg);

@@ -76,6 +76,36 @@ test.describe('app shell', () => {
     );
   });
 
+  test('collapses the sidebar to icons and keeps it that way after a reload', async ({ page }) => {
+    await page.goto('/dashboard');
+    const sidebar = page.locator('#app-sidebar');
+    const toggle = page.getByRole('button', { name: 'Sidebar', exact: true });
+    const width = async () => (await sidebar.boundingBox())?.width;
+    await expect.poll(width).toBe(240);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(width).toBe(56);
+
+    // The icons still name themselves and still navigate.
+    const members = sidebar.getByRole('link', { name: 'Team Members' });
+    await members.hover();
+    await expect(page.getByRole('tooltip', { name: 'Team Members' })).toBeVisible();
+    await members.click();
+    await expect(page).toHaveURL(/\/members$/);
+
+    // With every script file refused, only the inline script can have set the width.
+    await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    expect(await width()).toBe(56);
+    await page.unroute(/\/_next\/static\/.*\.js/);
+
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Control+b');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(width).toBe(240);
+  });
+
   test('offers a skip link to the main content', async ({ page }) => {
     await page.goto('/settings/profile');
     await page.keyboard.press('Tab');

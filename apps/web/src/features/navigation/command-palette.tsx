@@ -3,10 +3,11 @@
 import { SEARCH_LIMITS } from '@envvault/shared';
 import { Building2, FolderGit2, KeyRound, Layers, SearchIcon, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ResponsiveModal } from '@/components/feedback/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/primitives';
+import { useShortcutLabel } from '@/lib/use-shortcut-label';
 import { cn } from '@/lib/utils';
 import type { SearchResult, SearchWorkspace } from './types';
 
@@ -31,18 +32,6 @@ interface Item {
   isProtected?: boolean;
 }
 
-const noSubscription = () => () => undefined;
-
-/** The modifier key the reader's keyboard has; unknown until the page is in a browser. */
-function useShortcutLabel(): string {
-  const mac = useSyncExternalStore(
-    noSubscription,
-    () => /Mac|iPhone|iPad/.test(navigator.userAgent),
-    () => false,
-  );
-  return mac ? '⌘K' : 'Ctrl K';
-}
-
 export interface CommandPaletteProps {
   workspaces: readonly { id: string; name: string }[];
   /** The workspace projects, environments and variables are searched in. */
@@ -58,7 +47,7 @@ export interface CommandPaletteProps {
 export function CommandPalette({ workspaces, workspaceId, search }: CommandPaletteProps) {
   const router = useRouter();
   const listId = useId();
-  const shortcut = useShortcutLabel();
+  const shortcut = useShortcutLabel('K');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);

@@ -69,7 +69,8 @@ export function ProjectTree({
   return (
     <ul
       aria-label={`Projects in ${workspace.name}`}
-      className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l pl-2"
+      data-project-tree=""
+      className="ml-4 flex flex-col gap-0.5 border-l pl-2"
     >
       {here.tree.projects.map((project) => {
         const inProject = project.id === projectId;

@@ -7,6 +7,7 @@ import { PRIMARY_NAV, SECONDARY_NAV } from '@/config/navigation';
 import { AppSidebar } from './app-sidebar';
 import { UserMenu } from './header-menus';
 import { PageHeader } from './page-header';
+import { SidebarToggle } from './sidebar-toggle';
 import { WorkspaceSwitcher } from './workspace-switcher';
 
 const pathname = vi.hoisted(() => ({ current: '/projects' }));
@@ -40,6 +41,71 @@ describe('AppSidebar', () => {
     expect(screen.queryByRole('link', { name: /Audit Logs/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Integrations/ })).toBeNull();
     expect(screen.queryByText('Preview')).toBeNull();
+  });
+});
+
+describe('collapsing the sidebar', () => {
+  beforeEach(() => {
+    delete document.documentElement.dataset.sidebar;
+    delete document.documentElement.dataset.sidebarProjects;
+  });
+
+  it('collapses and expands, remembers the choice and keeps every link named', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <SidebarToggle />
+        <AppSidebar />
+      </>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Sidebar' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.documentElement).toHaveAttribute('data-sidebar', 'collapsed');
+    expect(window.localStorage.getItem('envvault:sidebar')).toBe('collapsed');
+    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.documentElement).not.toHaveAttribute('data-sidebar');
+    expect(window.localStorage.getItem('envvault:sidebar')).toBeNull();
+  });
+
+  it('answers to the shortcut only where the sidebar is fixed', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    render(<SidebarToggle />);
+    const toggle = screen.getByRole('button', { name: 'Sidebar' });
+    await user.keyboard('{Control>}b{/Control}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await user.keyboard('{Control>}b{/Control}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    vi.unstubAllGlobals();
+  });
+
+  it('folds the project list on its own', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppSidebar
+        workspaces={[{ id: 'w1', name: 'Acme' }]}
+        activeWorkspaceId="w1"
+        loadNavigation={vi.fn().mockResolvedValue({
+          projects: [{ id: 'p1', name: 'Backend', color: 'blue' }],
+          moreProjects: false,
+          environments: [],
+        })}
+      />,
+    );
+    const list = await screen.findByRole('list', { name: 'Projects in Acme' });
+    expect(list.closest('[inert]')).toBeNull();
+    const fold = screen.getByRole('button', { name: 'Project list of Acme' });
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(list.closest('[inert]')).not.toBeNull();
+    expect(window.localStorage.getItem('envvault:sidebar-projects')).toBe('collapsed');
   });
 });
 

@@ -15,14 +15,31 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
-export const PRIMARY_NAV: readonly NavItem[] = [
-  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-  { href: '/workspaces', label: 'Workspaces', icon: Building2 },
-  { href: '/projects', label: 'Projects', icon: FolderGit2 },
-  { href: '/members', label: 'Team Members', icon: Users },
-  { href: '/notifications', label: 'Notifications', icon: Bell },
-  { href: '/shares', label: 'Shared with me', icon: Share2 },
+export interface NavGroup {
+  /** Undefined for the first group, which needs no heading. */
+  label?: string;
+  items: readonly NavItem[];
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    items: [
+      { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+      { href: '/workspaces', label: 'Workspaces', icon: Building2 },
+      { href: '/projects', label: 'Projects', icon: FolderGit2 },
+      { href: '/members', label: 'Team Members', icon: Users },
+    ],
+  },
+  {
+    label: 'For you',
+    items: [
+      { href: '/notifications', label: 'Notifications', icon: Bell },
+      { href: '/shares', label: 'Shared with me', icon: Share2 },
+    ],
+  },
 ];
+
+export const PRIMARY_NAV: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 export const SECONDARY_NAV: readonly NavItem[] = [
   { href: '/settings', label: 'Settings', icon: Settings },

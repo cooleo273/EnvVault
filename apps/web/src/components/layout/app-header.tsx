@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/primitives';
 import { AppSidebar, type AppSidebarProps } from './app-sidebar';
 import { NotificationsMenu, UserMenu, type UserMenuProps } from './header-menus';
+import { SidebarToggle } from './sidebar-toggle';
 import { type WorkspaceOption, WorkspaceSwitcher } from './workspace-switcher';
 
 /** Drawer with the main navigation for screens narrower than `lg`. */
@@ -96,6 +97,7 @@ export function AppHeader({
         activeWorkspaceId={activeWorkspaceId}
         loadNavigation={loadNavigation}
       />
+      <SidebarToggle />
       <WorkspaceSwitcher
         workspaces={workspaces ?? []}
         unavailable={workspaces === undefined}
