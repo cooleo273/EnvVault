@@ -6,8 +6,8 @@ built from these pieces. A live reference with example data is at
 
 ## Principles
 
-- **Restrained.** Neutral surfaces, one brand accent (teal) used sparingly for the
-  logo, links and focus. No gradients or decorative backgrounds.
+- **Restrained.** Neutral surfaces, one brand accent (teal) taken from the logo and used sparingly for
+  links and focus. No gradients or decorative backgrounds.
 - **Meaningful colour.** Colour encodes status (success, warning, danger, info,
   neutral) and is always paired with text or an icon, never used alone.
 - **Dense but calm.** 14 px body text, compact controls, tables first. Avoid
