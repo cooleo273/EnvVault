@@ -218,6 +218,11 @@ Next.js 16.4.1 also made `next dev` and `next build` stop at startup now and the
 upgrade notice, with exit code 1. On 16.4.6 the dev server started 8 times out of 8 and the
 notice did not appear.
 
+Updated on 2026-12-17: `vite` 8.3.4 to 8.3.7 by override (critical GHSA-p4f5-76q4-ffq7, remote
+code execution through a development server exposed to the network). Only Vitest uses it here,
+and the production audit reports it because Vitest is an optional peer of Better Auth. EnvVault
+never starts a Vite server. Remove the override once Vitest no longer accepts older releases.
+
 `sprintf-js` (moderate) comes from the test only Redis mock and has no patched release.
 Fixed by overrides, each inside the same major version: `body-parser` 2.4.0 (Express request
 bodies, GHSA-27r3-jxmh-p828), `multer` 2.5.0 (pinned exactly by `@nestjs/platform-express`,

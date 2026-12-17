@@ -46,3 +46,6 @@ overrides:
   # minimatch (ESLint, typescript-eslint, Nest CLI; lint and build only). No 10.x release is
   # patched, so this crosses a major. 11 keeps the CommonJS entry and drops only Node 18.
   'minimatch@>=10.0.0 <11.0.10': 11.0.10
+  # vite (Vitest only, also as Better Auth's optional peer; GHSA-p4f5-76q4-ffq7): remote code
+  # execution through a development server exposed to the network. EnvVault never runs one.
+  'vite@>=8.3.0 <8.3.7': 8.3.7
